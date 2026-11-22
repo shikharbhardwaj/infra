@@ -1,6 +1,6 @@
 [proxmox_hosts]
 arete
-perseus
+homi
 saras
 thor
 
@@ -28,3 +28,27 @@ tyr ansible_user=ubuntu
 # Must sit behind the ER605. thor (also behind it) is the alert's cross-check.
 [isp_probe_hosts]
 arete
+
+# corosync-qnetd: the tie-breaking third vote for both two-node Proxmox
+# clusters (playbooks/configure-qdevice.yml, docs/proxmox-qdevice.md).
+[qnetd_hosts]
+tyr ansible_user=ubuntu
+
+# One group per Proxmox cluster, named pve_cluster_<site>, listing exactly the
+# nodes in its corosync.conf (the playbook checks). Members reach tyr's qnetd
+# over Tailscale, so every member must be on the tailnet.
+[pve_cluster_ams]
+homi
+saras
+
+# cluster_name `homelab`
+[pve_cluster_del]
+arete
+thor
+
+[pve_qdevice_clusters:children]
+pve_cluster_ams
+pve_cluster_del
+
+[pve_qdevice_clusters:vars]
+ansible_user=root

@@ -1,11 +1,16 @@
 # infra
 
 Homelab IaC. Four app-hosting hosts, four different deployment mechanisms
-(plus arete/thor - the Proxmox hypervisors underneath tenzing's k3s nodes
-and a few other VMs - and saras, a separate standalone Proxmox host not
-part of that cluster; all three ansible-managed for OS updates only, no app
-deployment mechanism of their own; see `deployment/hosts.yml` for the full
-physical/VM host inventory):
+(plus arete/thor - the two-node Proxmox cluster `homelab` underneath
+tenzing's k3s nodes and a few other VMs - and saras/homi, a separate two-node
+Proxmox cluster `lab`;
+all ansible-managed for OS updates only, no app deployment mechanism of
+their own; see `deployment/hosts.yml` for the full physical/VM host
+inventory, including each host's `location`):
+
+**Locations:** arete, thor (and so tenzing) are in **DEL**; saras, homi,
+gliese (and saras's VMs, edmund/truenas-saras) are in **AMS**; tyr is OCI
+**Mumbai**. "Same LAN" only holds within a location.
 
 - **tenzing** — Kubernetes cluster (k3s). Hosts most apps via kustomize/Helm
   under `deployment/kubernetes/`. CD via `cd.yml` (self-hosted runner ->
@@ -229,6 +234,31 @@ observability with the workloads it's watching.
 - Watch tyr's memory headroom now that four monitoring containers
   (victoria-metrics, vmagent, vmalert, grafana) join traefik/crafty/
   uptime-kuma on that small OCI instance.
+
+## Proxmox clusters + QDevice (AMS `lab`, DEL `homelab`)
+
+Two two-node Proxmox clusters - AMS `lab` (homi + saras) and DEL `homelab`
+(arete + thor) - share **one corosync-qnetd on tyr** as their third vote, via
+`make configure-qdevice` (`LIMIT=pve_cluster_del,qnetd_hosts` for one
+cluster). See `docs/proxmox-qdevice.md`.
+
+- qnetd tells clusters apart by `cluster_name`, so names must stay unique.
+  Each cluster is an inventory group `pve_cluster_<site>` (children of
+  `pve_qdevice_clusters`) that must list exactly the nodes in its
+  corosync.conf - the playbook asserts this. `homelab` carried a dead third
+  node (perseus) in its nodelist until 2026-11-22 (`pvecm delnode`d; its
+  `/etc/pve/nodes/perseus` is archived in `/root/` on arete), which made
+  losing either live node lose quorum.
+- The playbook copies the qdevice certs itself instead of running
+  `pvecm qdevice setup`: pvecm needs root SSH from a node to the qnetd host,
+  and tyr doesn't allow that. The corosync.conf it writes matches pvecm's, so
+  `pvecm qdevice remove` still works.
+- Nodes reach qnetd on **tyr's tailscale IP** (port 5403, not opened
+  publicly), so every member must be on the tailnet. The Mumbai latency is
+  fine; only corosync's own node-to-node link is latency-sensitive.
+- The qdevice only provides quorum. HA failover of home-assistant (VM 101 on
+  homi) also needs its disk on saras, and both nodes are `local-lvm` only.
+  Replication is ZFS-only.
 
 ## ISP / ER605 monitoring
 

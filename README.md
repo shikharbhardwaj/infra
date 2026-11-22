@@ -67,15 +67,21 @@ Kubernetes nodes. Substitute things like cluster name/user name etc and place in
 Canonical list: [deployment/hosts.yml](/deployment/hosts.yml) - update it
 first when adding/removing a host, then bring this table in line with it.
 
-| Host | Type | Role | Services |
-| ---- | ---- | ---- | -------- |
-| `tenzing` | Kubernetes cluster | Hosts most apps (kustomize/helm, see App inventory below) | See App inventory |
-| `tyr` | Oracle Cloud VM | Public-facing utility host | traefik, crafty, uptime-kuma, victoria-metrics, vmagent, vmalert, grafana |
-| `gliese` | Windows machine | Home services host | traefik, actual-budget, replay-hub, ah-invoices, uptime-kuma (being drained to edmund) |
-| `mac` | MacBook Pro (M4 Max) | Local model node | LM Studio |
-| `arete` | Proxmox VE host | Hypervisor | - |
-| `thor` | Proxmox VE host | Hypervisor | - |
-| `saras` | Proxmox VE host | Hypervisor | - |
+| Host | Type | Location | Role | Services |
+| ---- | ---- | -------- | ---- | -------- |
+| `tenzing` | Kubernetes cluster | DEL (VMs on arete/thor) | Hosts most apps (kustomize/helm, see App inventory below) | See App inventory |
+| `tyr` | Oracle Cloud VM | OCI Mumbai | Public-facing utility host | traefik, crafty, uptime-kuma, victoria-metrics, vmagent, vmalert, grafana, corosync-qnetd |
+| `gliese` | Windows machine | AMS | Home services host | traefik, actual-budget, replay-hub, ah-invoices, uptime-kuma (being drained to edmund) |
+| `mac` | MacBook Pro (M4 Max) | - | Local model node | LM Studio |
+| `arete` | Proxmox VE host | DEL | Hypervisor, DEL cluster (`homelab`) | - |
+| `thor` | Proxmox VE host | DEL | Hypervisor, DEL cluster (`homelab`) | - |
+| `saras` | Proxmox VE host | AMS | Hypervisor, AMS cluster (`lab`) | edmund, truenas-saras |
+| `homi` | Proxmox VE host | AMS | Hypervisor, AMS cluster (`lab`) | home-assistant |
+
+AMS = Amsterdam, DEL = Delhi. saras + homi (`lab`) and arete + thor
+(`homelab`) are two-node Proxmox clusters sharing one QDevice on tyr as their
+third vote - see
+[docs/proxmox-qdevice.md](/docs/proxmox-qdevice.md).
 
 Note: gliese overrides traefik's host-side ports (`traefik_http_port`/`traefik_https_port`/`traefik_dashboard_port` in its local `secrets.yml`) since 80/443 are already used by something else on that host.
 

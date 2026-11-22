@@ -1,0 +1,292 @@
+---
+# Corosync QDevice for the two-node Proxmox clusters (AMS `lab`: homi + saras;
+# DEL `homelab`: arete + thor), with one corosync-qnetd on tyr as the third
+# vote for both. qnetd tells clusters apart by cluster_name, so names must be
+# unique. See docs/proxmox-qdevice.md.
+#
+# Each cluster is an inventory group named pve_cluster_<site>, all children of
+# pve_qdevice_clusters. One cluster only: --limit pve_cluster_del,qnetd_hosts
+#
+# Does what `pvecm qdevice setup` does, but with ansible ferrying the
+# certificates between hosts. pvecm needs a cluster node to SSH into the qnetd
+# host as root, and tyr doesn't allow that. The corosync.conf it writes is the
+# same as pvecm's, so `pvecm qdevice remove` still works to undo it.
+#
+# Every node must be on the tailnet: each node's qdevice daemon connects to
+# tyr's tailscale IP itself.
+
+- name: Install corosync-qnetd
+  hosts: qnetd_hosts
+  become: true
+
+  tasks:
+    - name: Install corosync-qnetd
+      ansible.builtin.apt:
+        name: corosync-qnetd
+        state: present
+        update_cache: true
+
+    # The Debian/Ubuntu postinst normally creates this already.
+    - name: Initialize the qnetd NSS database
+      ansible.builtin.command: corosync-qnetd-certutil -i
+      args:
+        creates: /etc/corosync/qnetd/nssdb/qnetd-cacert.crt
+
+    - name: Enable and start corosync-qnetd
+      ansible.builtin.systemd:
+        name: corosync-qnetd
+        state: started
+        enabled: true
+
+    - name: Read the qnetd CA certificate
+      ansible.builtin.slurp:
+        src: /etc/corosync/qnetd/nssdb/qnetd-cacert.crt
+      register: qnetd_cacert
+
+    - name: Get tailscale IP
+      ansible.builtin.command: tailscale ip -4
+      register: qnetd_tailscale_ip
+      changed_when: false
+
+- name: Configure corosync-qdevice
+  hosts: pve_qdevice_clusters
+  become: true
+  vars:
+    # This node's own cluster group (exactly one pve_cluster_* per node).
+    cluster_group: "{{ group_names | select('match', '^pve_cluster_') | first }}"
+    cluster_nodes: "{{ groups[cluster_group] }}"
+    qnetd: "{{ groups['qnetd_hosts'] | first }}"
+    qnetd_addr: "{{ hostvars[qnetd].qnetd_tailscale_ip.stdout }}"
+    nssdb: /etc/corosync/qdevice/net/nssdb
+    p12: "{{ nssdb }}/qdevice-net-node.p12"
+    # The node that requests the cluster certificate and writes corosync.conf.
+    primary: "{{ cluster_nodes | first }}"
+    workdir: /tmp/qdevice-setup
+
+  tasks:
+    - name: Install corosync-qdevice
+      ansible.builtin.apt:
+        name: corosync-qdevice
+        state: present
+        update_cache: true
+
+    - name: Check that tyr is reachable on the qnetd port
+      ansible.builtin.wait_for:
+        host: "{{ qnetd_addr }}"
+        port: 5403
+        timeout: 10
+
+    - name: Check this node's cluster is entirely in the play
+      ansible.builtin.assert:
+        that: cluster_nodes | difference(ansible_play_hosts_all) | length == 0
+        fail_msg: "Some of {{ cluster_group }} ({{ cluster_nodes | join(', ') }}) are unreachable or excluded by --limit."
+
+    # /etc/pve is pmxcfs, so every node of a cluster reads the same file.
+    - name: Read corosync.conf
+      ansible.builtin.slurp:
+        src: /etc/pve/corosync.conf
+      register: corosync_conf
+
+    - name: Parse cluster name
+      ansible.builtin.set_fact:
+        corosync_old: "{{ corosync_conf.content | b64decode }}"
+        cluster_name: "{{ corosync_conf.content | b64decode | regex_search('cluster_name: (\\S+)', '\\1') | first }}"
+        corosync_nodes: "{{ corosync_conf.content | b64decode | regex_findall('\\n\\s*name: (\\S+)') | sort }}"
+
+    # Catches a dead node still in the nodelist (perseus was, until 2026-11-22):
+    # it would make the cluster 3 nodes and the vote maths wrong.
+    - name: Check the inventory group matches corosync's nodelist
+      ansible.builtin.assert:
+        that: corosync_nodes == (cluster_nodes | sort)
+        fail_msg: >-
+          {{ cluster_group }} is {{ cluster_nodes | sort }} but corosync.conf
+          lists {{ corosync_nodes }}. Fix the inventory, or `pvecm delnode`
+          a node that's gone for good.
+
+    - name: Check whether the node already has its qdevice certificate
+      ansible.builtin.stat:
+        path: "{{ p12 }}"
+      register: p12_stat
+
+    # --- certificates -------------------------------------------------------
+
+    - name: Certificates
+      when: not p12_stat.stat.exists
+      block:
+        - name: Create work dir
+          ansible.builtin.file:
+            path: "{{ workdir }}"
+            state: directory
+            mode: "0700"
+
+        - name: Copy the qnetd CA certificate
+          ansible.builtin.copy:
+            content: "{{ hostvars[qnetd].qnetd_cacert.content | b64decode }}"
+            dest: "{{ workdir }}/qnetd-cacert.crt"
+            mode: "0600"
+
+        - name: Initialize the qdevice NSS database with the qnetd CA
+          ansible.builtin.command: corosync-qdevice-net-certutil -i -c {{ workdir }}/qnetd-cacert.crt
+          args:
+            creates: "{{ nssdb }}/cert9.db"
+
+    # Request + sign + import on the primary only; the resulting p12 then
+    # goes to every other node.
+    - name: Cluster certificate (primary)
+      when: inventory_hostname == primary and not p12_stat.stat.exists
+      block:
+        - name: Generate certificate request
+          ansible.builtin.command: corosync-qdevice-net-certutil -r -n {{ cluster_name }}
+          changed_when: true
+
+        - name: Read certificate request
+          ansible.builtin.slurp:
+            src: "{{ nssdb }}/qdevice-net-node.crq"
+          register: crq
+
+        - name: Copy certificate request to qnetd host
+          ansible.builtin.copy:
+            content: "{{ crq.content | b64decode }}"
+            dest: /tmp/qdevice-net-node.crq
+            mode: "0600"
+          delegate_to: "{{ qnetd }}"
+
+        - name: Sign certificate request on qnetd host
+          ansible.builtin.command: corosync-qnetd-certutil -s -c /tmp/qdevice-net-node.crq -n {{ cluster_name }}
+          args:
+            creates: /etc/corosync/qnetd/nssdb/cluster-{{ cluster_name }}.crt
+          delegate_to: "{{ qnetd }}"
+
+        - name: Read signed certificate
+          ansible.builtin.slurp:
+            src: /etc/corosync/qnetd/nssdb/cluster-{{ cluster_name }}.crt
+          register: cluster_crt
+          delegate_to: "{{ qnetd }}"
+
+        - name: Remove certificate request from qnetd host
+          ansible.builtin.file:
+            path: /tmp/qdevice-net-node.crq
+            state: absent
+          delegate_to: "{{ qnetd }}"
+
+        - name: Copy signed certificate to node
+          ansible.builtin.copy:
+            content: "{{ cluster_crt.content | b64decode }}"
+            dest: "{{ workdir }}/cluster-{{ cluster_name }}.crt"
+            mode: "0600"
+
+        - name: Import signed certificate (creates the p12)
+          ansible.builtin.command: corosync-qdevice-net-certutil -M -c {{ workdir }}/cluster-{{ cluster_name }}.crt
+          args:
+            creates: "{{ p12 }}"
+
+    - name: Read p12 from primary
+      ansible.builtin.slurp:
+        src: "{{ p12 }}"
+      register: p12_content
+      delegate_to: "{{ primary }}"
+      when: inventory_hostname != primary and not p12_stat.stat.exists
+
+    - name: Cluster certificate (other nodes)
+      when: inventory_hostname != primary and not p12_stat.stat.exists
+      block:
+        - name: Copy p12 to node
+          ansible.builtin.copy:
+            content: "{{ p12_content.content | b64decode }}"
+            dest: "{{ workdir }}/qdevice-net-node.p12"
+            mode: "0600"
+
+        - name: Import p12
+          ansible.builtin.command: corosync-qdevice-net-certutil -m -c {{ workdir }}/qdevice-net-node.p12
+          changed_when: true
+
+        # Doubles as the "already done" marker checked above.
+        - name: Keep p12 in the NSS dir
+          ansible.builtin.copy:
+            src: "{{ workdir }}/qdevice-net-node.p12"
+            dest: "{{ p12 }}"
+            remote_src: true
+            mode: "0600"
+
+    - name: Remove work dir
+      ansible.builtin.file:
+        path: "{{ workdir }}"
+        state: absent
+
+    # --- corosync.conf ------------------------------------------------------
+
+    # Same quorum section `pvecm qdevice setup` writes for an even node count.
+    # Edited the way the Proxmox docs say to: write corosync.conf.new with a
+    # bumped config_version, then mv it over. pmxcfs pushes it to every node
+    # and corosync reloads it.
+    - name: Add the qdevice to corosync.conf
+      when: inventory_hostname == primary and 'device {' not in corosync_old
+      vars:
+        old_quorum: "quorum {\n  provider: corosync_votequorum\n}"
+        new_quorum: |-
+          quorum {
+            device {
+              model: net
+              net {
+                algorithm: ffsplit
+                host: {{ qnetd_addr }}
+                tls: on
+              }
+              votes: 1
+            }
+            provider: corosync_votequorum
+          }
+        old_version: "{{ corosync_old | regex_search('config_version: (\\d+)', '\\1') | first | int }}"
+        corosync_new: >-
+          {{ corosync_old
+             | replace(old_quorum, new_quorum)
+             | regex_replace('config_version: \d+', 'config_version: ' ~ (old_version | int + 1)) }}
+      block:
+        - name: Check the quorum section is the stock one
+          ansible.builtin.assert:
+            that:
+              - old_quorum in corosync_old
+              - cluster_nodes | length is even
+            fail_msg: >-
+              corosync.conf's quorum section isn't the plain votequorum one
+              this playbook knows how to edit (or the node count is odd,
+              which wants algorithm lms) - set the qdevice up by hand.
+
+        # Staged outside /etc/pve: copy's temp-file-and-rename shouldn't run
+        # inside pmxcfs.
+        - name: Stage new corosync.conf
+          ansible.builtin.copy:
+            content: "{{ corosync_new }}\n"
+            dest: /root/corosync.conf.qdevice
+            mode: "0640"
+
+        - name: Activate corosync.conf
+          ansible.builtin.shell: |
+            set -e
+            cp /root/corosync.conf.qdevice /etc/pve/corosync.conf.new
+            mv /etc/pve/corosync.conf.new /etc/pve/corosync.conf
+            rm /root/corosync.conf.qdevice
+          changed_when: true
+
+    - name: Wait for the new corosync.conf to reach this node
+      ansible.builtin.wait_for:
+        path: /etc/corosync/corosync.conf
+        search_regex: "host: {{ qnetd_addr | regex_escape }}"
+        timeout: 60
+
+    - name: Enable and start corosync-qdevice
+      ansible.builtin.systemd:
+        name: corosync-qdevice
+        state: started
+        enabled: true
+
+    # --- verify -------------------------------------------------------------
+
+    - name: Wait for the qdevice vote
+      ansible.builtin.command: pvecm status
+      register: pvecm_status
+      changed_when: false
+      until: pvecm_status.stdout is search('Total votes:\s+' ~ (cluster_nodes | length + 1))
+      retries: 12
+      delay: 5
+      when: inventory_hostname == primary
