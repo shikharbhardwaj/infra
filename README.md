@@ -77,7 +77,7 @@ first when adding/removing a host, then bring this table in line with it.
 | `mac` | MacBook Pro (M4 Max) | - | Local model node | LM Studio |
 | `arete` | Proxmox VE host | DEL | Hypervisor, DEL cluster (`homelab`) | - |
 | `thor` | Proxmox VE host | DEL | Hypervisor, DEL cluster (`homelab`) | - |
-| `saras` | Proxmox VE host | AMS | Hypervisor, AMS cluster (`lab`) | edmund, truenas-saras |
+| `saras` | Proxmox VE host | AMS | Hypervisor, AMS cluster (`lab`) | truenas-saras |
 | `homi` | Proxmox VE host | AMS | Hypervisor, AMS cluster (`lab`) | home-assistant |
 
 AMS = Amsterdam, DEL = Delhi. saras + homi (`lab`) and arete + thor
