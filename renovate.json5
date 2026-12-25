@@ -17,7 +17,7 @@
   argocd: {
     managerFilePatterns: ["deployment/kubernetes/argocd/**/*.yml", "deployment/kubernetes/argocd/**/*.yaml"],
   },
-  // Vendored wrapper charts (e.g. tailscale-operator) that pin an upstream
+  // Vendored wrapper charts that pin an upstream
   // dependency version in Chart.yaml.
   helmv3: {
     managerFilePatterns: ["deployment/kubernetes/helm-values/**/Chart.yaml"],

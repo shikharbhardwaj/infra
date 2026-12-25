@@ -34,7 +34,6 @@ majors `chart-major-review`. Before merging any chart PR:
 |---|---|---|
 | `immich` | `deployment/kubernetes/argocd/immich.yml` | git-tagged chart (`immich-<semver>`) |
 | `nextcloud` | `deployment/kubernetes/argocd/nextcloud.yml` | Helm repo |
-| `tailscale-operator` | `deployment/kubernetes/helm-values/tailscale/tailscale-operator/Chart.yaml` | Helm repo dependency |
 
 **Not covered / excluded:**
 
@@ -48,20 +47,18 @@ majors `chart-major-review`. Before merging any chart PR:
 
 ## Apply matrix — what happens after a PR merges
 
-The pins live in git, but only one target closes the GitOps loop on its own.
-The rest need the `Application` object re-applied, because their `Application`
-points at the *upstream* chart repo (not this infra repo), so changing
+The pins live in git, but no target closes the GitOps loop on its own. They
+need the `Application` object re-applied, because their `Application` points at the *upstream* chart repo (not this infra repo), so changing
 `targetRevision` in git doesn't reach the cluster until someone applies it.
 
 | Target | After merge to `main` |
 |---|---|
-| `tailscale-operator` | **Automatic.** Its Application watches this infra repo at `main` with auto-sync; the merged Chart.yaml bump syncs itself. |
 | `immich`, `nextcloud` | **Manual.** `kubectl apply -f <the Application yml>` then `argocd app sync <name>` (no automated syncPolicy). |
 | `nocodb` (once imported) | Manual apply of the Application; its own auto-sync then rolls the chart. |
 
 ### Closing the loop (optional, removes the manual apply)
 
-To make immich/nextcloud/nocodb as hands-off as tailscale-operator, add an
+To make immich/nextcloud/nocodb hands-off, add an
 **app-of-apps**: a root Argo `Application` that watches
 `deployment/kubernetes/argocd/**` in this infra repo with `automated` sync, so
 merging a `targetRevision` bump auto-applies the child Application. (Alternative:
@@ -70,7 +67,7 @@ push to `main`.) Not yet wired up — the Applications are currently hand-applie
 
 ## Drift: Argo Applications that live only in the cluster
 
-`immich` (now fixed), `nocodb`, `liftbook-staging`, and `tailscale-operator`
+`immich` (now fixed), `nocodb`, and `liftbook-staging`
 were all applied to the cluster by hand and are **not** all mirrored in git.
 The `argocd/` manifests that *are* in git are not wired into CD
 (`deployment/automation/list-live-targets.py` only picks up kustomize dirs with
