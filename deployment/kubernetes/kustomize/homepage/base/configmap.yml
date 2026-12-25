@@ -75,11 +75,6 @@ data:
             ping: https://argocd.{{ host }}
             description: Continuous Deployment
             icon: argocd.png
-        - Coder:
-            href: https://coder.{{ host }}
-            ping: https://coder.{{ host }}
-            description: Remote dev
-            icon: coder.png
         - Label Studio:
             href: https://labelstudio.{{ host }}
             ping: https://labelstudio.{{ host }}
