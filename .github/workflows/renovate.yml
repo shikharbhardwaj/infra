@@ -2,7 +2,7 @@ name: renovate
 
 # Self-hosted Renovate: scans the repo's pinned Helm charts (Argo CD
 # Application manifests under deployment/kubernetes/argocd/ and vendored
-# Chart.yaml dependencies) and opens PRs for updates. Behaviour is driven by
+# Chart.yaml dependencies) and container images, and opens PRs. Behaviour is driven by
 # renovate.json5 at the repo root; this workflow only schedules the run.
 
 on:

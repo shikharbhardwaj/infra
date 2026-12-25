@@ -1,16 +1,21 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:recommended", ":dependencyDashboard"],
-  // config:recommended enables most managers by default; restrict to the two
-  // this repo actually wants Renovate touching, so it can't open PRs against
-  // e.g. GitHub Actions versions or k8s image tags outside the chart pins
-  // this automation is documented (docs/chart-upgrades.md) as covering.
-  enabledManagers: ["argocd", "helmv3"],
+  // config:recommended enables most managers by default; restrict to Helm chart
+  // pins and container image tags, so it can't open PRs against e.g. GitHub
+  // Actions versions. docs/chart-upgrades.md documents what is covered.
+  enabledManagers: ["argocd", "helmv3", "kubernetes", "quadlet"],
   timezone: "Asia/Kolkata",
   // Batch the noise into one weekly window; the dependency dashboard issue
   // always shows the current backlog regardless.
   schedule: ["before 6am on monday"],
   labels: ["dependencies"],
+  // Merging an image PR deploys it (cd.yml, cd-containers.yml, cd-edmund.yml).
+  automerge: false,
+  // The rest waits in the dependency dashboard. No hourly limit, because the
+  // weekly run is the only one.
+  prConcurrentLimit: 6,
+  prHourlyLimit: 0,
 
   // --- What Renovate is allowed to look at ------------------------------------
   // Argo CD Application manifests that pin an upstream chart via targetRevision.
@@ -22,10 +27,31 @@
   helmv3: {
     managerFilePatterns: ["deployment/kubernetes/helm-values/**/Chart.yaml"],
   },
+  // Not edmund's patches/: Talos upgrades go through talosctl, not a merge.
+  kubernetes: {
+    managerFilePatterns: [
+      "deployment/kubernetes/kustomize/**/*.yml",
+      "deployment/kubernetes/kustomize/**/*.yaml",
+      "deployment/talos/edmund/apps/**/*.yaml",
+    ],
+  },
+  quadlet: {
+    managerFilePatterns: ["deployment/containers/**/*.container"],
+  },
 
-  // Stale: the 'nextcloud-prod' Application in here is not deployed (only the
-  // 'nextcloud' app in argocd/ is live). Don't raise PRs against dead config.
-  ignorePaths: ["deployment/kubernetes/helm-values/argo-cd/applications/**"],
+  // Don't raise PRs against dead config.
+  ignorePaths: [
+    // The 'nextcloud-prod' Application in here is not deployed (only the
+    // 'nextcloud' app in argocd/ is live).
+    "deployment/kubernetes/helm-values/argo-cd/applications/**",
+    // "deprecated" in their config.json.
+    "deployment/kubernetes/kustomize/crafty/**",
+    "deployment/kubernetes/kustomize/csgo-dedicated-server/**",
+    "deployment/kubernetes/kustomize/docker-registry/**",
+    "deployment/kubernetes/kustomize/home-assistant/**",
+    "deployment/kubernetes/kustomize/storage-benchmarks/**",
+    "deployment/kubernetes/kustomize/tuya-monitor/**",
+  ],
 
   packageRules: [
     {
@@ -35,9 +61,12 @@
       extractVersion: "^immich-(?<version>.*)$",
     },
     {
-      description: "A Helm chart's version is NOT its application's version, so no chart bump is auto-merged — every one gets a human who checks the appVersion delta and upstream notes.",
+      description: "A Helm chart's version is NOT its application's version, so every chart bump gets a human who checks the appVersion delta and upstream notes.",
       matchManagers: ["argocd", "helmv3"],
-      automerge: false,
+      prBodyNotes: [
+        "⚠️ A chart's own version is not the application's version. A chart *patch* can carry an application *major*: immich chart 0.12.0→0.12.1 shipped Immich v2→v3. Before merging, check the chart `appVersion` delta and read the upstream release / migration notes.",
+        "After merge, the Argo CD Application still has to be applied and synced — see docs/chart-upgrades.md for whether that is automatic or manual for this target.",
+      ],
     },
     {
       description: "Make major chart bumps impossible to miss.",
@@ -45,10 +74,73 @@
       matchUpdateTypes: ["major"],
       addLabels: ["chart-major-review"],
     },
-  ],
 
-  prBodyNotes: [
-    "⚠️ A chart's own version is not the application's version. A chart *patch* can carry an application *major*: immich chart 0.12.0→0.12.1 shipped Immich v2→v3. Before merging, check the chart `appVersion` delta and read the upstream release / migration notes.",
-    "After merge, the Argo CD Application still has to be applied and synced — see docs/chart-upgrades.md for whether that is automatic or manual for this target.",
+    // --- Container images -----------------------------------------------------
+    // Later rules win, so the exceptions come after the groups.
+    {
+      description: "Batch routine image bumps into one PR. Majors stay one PR per image.",
+      matchManagers: ["kubernetes", "quadlet"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "container images (non-major)",
+      groupSlug: "container-images",
+    },
+    {
+      matchManagers: ["kubernetes", "quadlet"],
+      addLabels: ["container-image"],
+      prBodyNotes: [
+        "⚠️ Merging this deploys it: CD applies the manifest and restarts the container.",
+      ],
+    },
+    {
+      description: "LinuxServer tags are <app version>-ls<build>. Default docker versioning reads -lsNNN as a variant and would never offer an update. The build number is ignored: it restarts (sonarr ls329 is older than ls10). Legacy tags without it (deluge 18.04.1) are skipped.",
+      matchPackageNames: ["lscr.io/linuxserver/**"],
+      allowedVersions: "/-ls\\d+$/",
+      versioning: "regex:^v?(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(\\.(?<build>\\d+))?(-ls\\d+)?$",
+    },
+    {
+      matchManagers: ["kubernetes", "quadlet"],
+      matchPackageNames: ["lscr.io/linuxserver/**"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "media images (non-major)",
+      groupSlug: "media-images",
+    },
+    {
+      description: "These own data or migrate it on start, which a revert does not undo: always one PR per image.",
+      matchManagers: ["kubernetes", "quadlet"],
+      matchPackageNames: [
+        "/(^|/)(couchdb|mariadb|postgres|postgresql|redis|valkey)$/",
+        "/(^|/)(immich-server|nextcloud|paperless-ngx)$/",
+        "/(^|/)(actual-server|documentserver|kavita|litellm|uptime-kuma)$/",
+        "/(^|/)vaultwarden/server$/",
+      ],
+      groupName: null,
+      addLabels: ["stateful-review"],
+    },
+    {
+      description: "Majors of the same apps wait for a tick in the dependency dashboard, so a data migration is never proposed unasked.",
+      matchManagers: ["kubernetes", "quadlet"],
+      matchPackageNames: [
+        "/(^|/)(couchdb|mariadb|postgres|postgresql|redis|valkey)$/",
+        "/(^|/)(immich-server|nextcloud|paperless-ngx)$/",
+      ],
+      matchUpdateTypes: ["major"],
+      dependencyDashboardApproval: true,
+    },
+    {
+      description: "Pinned on purpose, so its DNS handling can't change unnoticed and break deluge again (9bffd90).",
+      matchPackageNames: ["qmcgaw/gluetun"],
+      groupName: "gluetun",
+      dependencyDashboardApproval: true,
+    },
+    {
+      description: "Releases are tagged vX.Y.Z; the registry also has stray tags without the v.",
+      matchPackageNames: ["ghcr.io/berriai/litellm"],
+      allowedVersions: "/^v\\d+\\.\\d+\\.\\d+$/",
+    },
+    {
+      description: "Own images: tags are commit SHAs, released by their own CD.",
+      matchPackageNames: ["ghcr.io/shikharbhardwaj/**"],
+      enabled: false,
+    },
   ],
 }
