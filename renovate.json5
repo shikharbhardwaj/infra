@@ -47,10 +47,13 @@
     // "deprecated" in their config.json.
     "deployment/kubernetes/kustomize/crafty/**",
     "deployment/kubernetes/kustomize/csgo-dedicated-server/**",
-    "deployment/kubernetes/kustomize/docker-registry/**",
     "deployment/kubernetes/kustomize/home-assistant/**",
+    "deployment/kubernetes/kustomize/kavita/**",
     "deployment/kubernetes/kustomize/storage-benchmarks/**",
+    "deployment/kubernetes/kustomize/truecommand/**",
+    "deployment/kubernetes/kustomize/ttyd/**",
     "deployment/kubernetes/kustomize/tuya-monitor/**",
+    "deployment/kubernetes/kustomize/wazuh/**",
   ],
 
   packageRules: [
@@ -103,6 +106,8 @@
       matchUpdateTypes: ["minor", "patch"],
       groupName: "media images (non-major)",
       groupSlug: "media-images",
+      // Their SQLite databases can migrate on start.
+      addLabels: ["stateful-review"],
     },
     {
       description: "These own data or migrate it on start, which a revert does not undo: always one PR per image.",
@@ -110,7 +115,7 @@
       matchPackageNames: [
         "/(^|/)(couchdb|mariadb|postgres|postgresql|redis|valkey)$/",
         "/(^|/)(immich-server|nextcloud|paperless-ngx)$/",
-        "/(^|/)(actual-server|documentserver|kavita|litellm|uptime-kuma)$/",
+        "/(^|/)(actual-server|crafty-4|documentserver|litellm|uptime-kuma)$/",
         "/(^|/)vaultwarden/server$/",
       ],
       groupName: null,
@@ -122,6 +127,8 @@
       matchPackageNames: [
         "/(^|/)(couchdb|mariadb|postgres|postgresql|redis|valkey)$/",
         "/(^|/)(immich-server|nextcloud|paperless-ngx)$/",
+        "/(^|/)(actual-server|crafty-4|documentserver|litellm|uptime-kuma)$/",
+        "/(^|/)vaultwarden/server$/",
       ],
       matchUpdateTypes: ["major"],
       dependencyDashboardApproval: true,

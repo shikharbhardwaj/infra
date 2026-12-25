@@ -62,8 +62,9 @@ restarts. PRs are grouped to keep the count low:
   apps share another. Each major gets its own PR.
 - Apps that own data (databases, Paperless, CouchDB, Vaultwarden, LiteLLM, ...)
   are never grouped, and carry the `stateful-review` label. Back up first: a
-  revert does not undo a migration. Majors of the databases, Immich, Nextcloud
-  and Paperless open only after a tick in the dependency dashboard.
+  revert does not undo a migration. Their majors open only after a tick in the
+  dependency dashboard. The media group has the label too, because those apps
+  keep SQLite databases.
 - `gluetun` also waits for a tick: its DNS handling has broken deluge before.
 - At most 6 PRs are open at once. The rest wait in the dashboard.
 
