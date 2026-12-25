@@ -249,7 +249,6 @@ Before 6.4:
   and 6.4 does not manage them. Update their firmware first.
 - 6.4 uses port 8044 for device firmware updates.
 - Remove the VM snapshot `pre_omada63` when 6.3 has worked for some days.
-- `omada-exporter` cannot sign in to 6.3. Repair or replace it.
 
 ## 7. Proxmox 8.4 -> 9 on arete and thor
 
