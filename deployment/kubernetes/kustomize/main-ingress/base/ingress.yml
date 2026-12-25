@@ -37,16 +37,6 @@ spec:
             name: home-assistant
             port: 
               number: 80
-  - host: "docker-registry.{{ host }}"
-    http:
-      paths:
-      - pathType: Prefix
-        path: "/"
-        backend:
-          service:
-            name: docker-registry
-            port: 
-              number: 5000
   - host: "vault.{{ parent_host }}"
     http:
       paths:

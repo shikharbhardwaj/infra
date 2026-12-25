@@ -111,7 +111,6 @@ TODO: Move all these to ArgoCD.
 | [ttyd](/deployment/kubernetes/kustomize/ttyd) | ✅ | ❌ |
 | [vaultwarden](/deployment/kubernetes/kustomize/vaultwarden) | ✅ | ❌ |
 | [wazuh](/deployment/kubernetes/kustomize/wazuh) | ✅ | ❌ |
-| [docker-registry](/deployment/kubernetes/kustomize/docker-registry) | ❌ | ❌ |
 | [heimdall](/deployment/kubernetes/kustomize/heimdall) | ❌ | ❌ |
 | [home-assistant](/deployment/kubernetes/kustomize/home-assistant) | ❌ | ❌ |
 | [csgo-dedicated-server](/deployment/kubernetes/kustomize/csgo-dedicated-server) | ❌ | ❌ |
