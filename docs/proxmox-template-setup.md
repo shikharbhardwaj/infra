@@ -131,13 +131,14 @@ runcmd:
 1. Clone the VM template, update the hardware (CPU/RAM).
 2. Start the VM, then go to the Omada dashboard and setup a DHCP IP reservation for the node.
 3. Restart the VM.
-4. Install k3s as a control plane node.
+4. Install k3s as an agent. `tenzing-noble-03` must stay the only server: a
+   second etcd member makes the API stop when either one stops.
 
     ```
-    # On existing control plane node.
+    # On tenzing-noble-03, the only server node.
     sudo cat /var/lib/rancher/k3s/server/node-token
 
-    # On the new VM
+    # On the new VM. Use the version that `kubectl get nodes` shows.
     export SECRET=<node-token-obtained-above>
-    curl -sfL https://get.k3s.io | K3S_URL=https://<EXISTING_NODE_IP>:6443 INSTALL_K3S_CHANNEL=v1.30.9+k3s1 K3S_TOKEN=$SECRET sh -s - server
+    curl -sfL https://get.k3s.io | K3S_URL=https://<NOBLE_03_IP>:6443 INSTALL_K3S_VERSION=v1.36.1+k3s1 K3S_TOKEN=$SECRET sh -s - agent
     ```

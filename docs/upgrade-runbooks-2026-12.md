@@ -1,7 +1,8 @@
 # Upgrade runbooks, December 2026
 
-cert-manager 1.21.4 and snapshot-controller 8.7.1 were installed on 2026-12-25.
-The other steps are plans. The live state was read on 2026-12-25.
+These were done on 2026-12-25: cert-manager 1.21.4, snapshot-controller 8.7.1,
+Omada 6.3 and the single control plane. The other steps are plans. The live state
+was read on the same day.
 Read the upstream page again before each step, because patch versions move.
 **[unverified]** marks a claim that was not confirmed against this setup.
 
@@ -31,8 +32,8 @@ of memory: two etcd members need both for quorum. noble-01 now has 12 GB and is 
 k3s agent. `tenzing-noble-03` on thor is the only server.
 
 - A restart of noble-01 or arete no longer stops the API.
-- A restart of noble-03 or thor does. Running apps continue on noble-01, but thor
-  also has the storage.
+- A restart of noble-03 or thor does, and it is almost a full outage: CoreDNS,
+  Traefik and all databases run on noble-03, and thor has the storage.
 
 Before each upgrade, take a snapshot on noble-03 with `sudo k3s etcd-snapshot
 save`. Copy it and `/var/lib/rancher/k3s/server/token` off the node, and compare
@@ -331,13 +332,23 @@ pve8to9 --full        # must show 0 failures
 Back up every guest and test one restore. For thor, stop the consumers before the
 storage:
 
-1. `sudo systemctl stop k3s-agent` on noble-01, then `k3s` on noble-03, and shut down VMs 103
-   (thor) and 108 (arete). Stop jellyfin (CT 104); it mounts the NAS.
-2. Shut down VM 100 last. Set `onboot 0` on it, to test passthrough by hand.
+1. `sudo systemctl stop k3s-agent` on noble-01, then `sudo systemctl stop k3s` on
+   noble-03. The containers continue to run. Shut down VMs 103 (thor) and 108
+   (arete) to stop them. Stop jellyfin (CT 104, arete); it mounts the NAS.
+2. When `qm status` shows both VMs as `stopped`, shut down VM 100 last. Set
+   `onboot 0` on VMs 100 and 103, to test passthrough by hand.
 
-For arete, shut down CT 104 and VMs 101, 106 and 108. Drain noble-01 first;
-the API stays up on noble-03. VM 101 (orion) is the GitHub runner, so CD does
-not run. The Omada controller stops too.
+For arete, drain noble-01 first. The API stays up on noble-03:
+
+```bash
+kubectl drain tenzing-noble-01 --ignore-daemonsets --delete-emptydir-data --timeout=10m
+```
+
+A CNPG database on noble-01 blocks the drain, because its PDB allows no
+disruption. Check with `kubectl get pods -n cloudnative-pg -o wide`. Then shut
+down CT 104 and VMs 101, 106 and 108. VM 101 (orion) is the GitHub runner, so CD
+does not run. The Omada controller stops too. After the upgrade, start the guests
+and run `kubectl uncordon tenzing-noble-01`.
 
 ```bash
 # In tmux, on the node.
@@ -369,8 +380,9 @@ ethtool -k eno1 | grep -E 'segmentation|generic-receive'; journalctl -k -b | gre
 ```
 
 On thor, start VM 100, and check that both pools are `ONLINE` and that Apps is
-`RUNNING`. Then start VM 103, VM 108 and CT 104, and set `onboot 1` again. If the
-node reports `Manual repair required` for the thin pool, the upstream fix is
+`RUNNING`. Then start VM 103, and wait until `kubectl get --raw /readyz`
+returns `ok`. Then start VM 108 and CT 104 on arete, and set `onboot 1` again on
+VMs 100 and 103. If the node reports `Manual repair required` for the thin pool, the upstream fix is
 `lvconvert --repair pve/data`.
 
 Interruption: 1-2 hours for each node **[estimate]**.
@@ -393,5 +405,4 @@ on the HBA, and are not touched.
 - [sealed-secrets notes](https://github.com/bitnami/sealed-secrets/blob/main/RELEASE-NOTES.md),
   [snapshot-controller chart](https://github.com/piraeusdatastore/helm-charts/tree/main/charts/snapshot-controller)
 - Omada: [6.4.0 dependencies](https://support.omadanetworks.com/us/document/137223/),
-  [MongoDB 3.6 to 4.4](https://support.omadanetworks.com/us/document/24468/),
   [7 to 8 and the version table](https://support.omadanetworks.com/us/document/131164/)

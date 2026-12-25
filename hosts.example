@@ -8,9 +8,8 @@ thor
 ansible_user=root
 
 [ubuntu_hosts]
-tenzing-01
-tenzing-02
-tenzing-03
+tenzing-noble-01
+tenzing-noble-03
 omada-controller
 jellyfin ansible_user=root
 
