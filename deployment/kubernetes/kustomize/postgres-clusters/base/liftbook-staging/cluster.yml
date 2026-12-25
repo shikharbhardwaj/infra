@@ -9,9 +9,9 @@ spec:
 
   imageName: ghcr.io/cloudnative-pg/postgresql:18-minimal-trixie
 
-  # Require 1Gi of space
+  # WAL collects here while S3 archiving fails, so keep headroom.
   storage:
-    size: 1Gi
+    size: 5Gi
     storageClass: freenas-iscsi-csi
 
   bootstrap:
