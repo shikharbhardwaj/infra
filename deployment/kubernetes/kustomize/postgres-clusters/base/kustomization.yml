@@ -3,7 +3,6 @@ kind: Kustomization
 resources:
 - ./paperless
 - ./linkwarden
-- ./langfuse
 - ./immich
 - ./nextcloud-prod
 - ./liftbook-staging
