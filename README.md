@@ -102,13 +102,13 @@ TODO: Move all these to ArgoCD.
 | [autotrim-pv](/deployment/kubernetes/kustomize/autotrim-pv) | ✅ | ❌ |
 | [deluge](/deployment/kubernetes/kustomize/deluge) | ✅ | ❌ |
 | [homepage](/deployment/kubernetes/kustomize/homepage) | ✅ | ❌ |
-| [kavita](/deployment/kubernetes/kustomize/kavita) | ✅ | ❌ |
+| [kavita](/deployment/kubernetes/kustomize/kavita) | ❌ | ❌ |
 | [letsencrypt](/deployment/kubernetes/kustomize/letsencrypt) | ✅ | ❌ |
 | [main-ingress](/deployment/kubernetes/kustomize/main-ingress) | ✅ | ❌ |
 | [prowlarr](/deployment/kubernetes/kustomize/prowlarr) | ✅ | ❌ |
 | [radarr](/deployment/kubernetes/kustomize/radarr) | ✅ | ❌ |
 | [sonarr](/deployment/kubernetes/kustomize/sonarr) | ✅ | ❌ |
-| [ttyd](/deployment/kubernetes/kustomize/ttyd) | ✅ | ❌ |
+| [ttyd](/deployment/kubernetes/kustomize/ttyd) | ❌ | ❌ |
 | [vaultwarden](/deployment/kubernetes/kustomize/vaultwarden) | ✅ | ❌ |
 | [wazuh](/deployment/kubernetes/kustomize/wazuh) | ✅ | ❌ |
 | [heimdall](/deployment/kubernetes/kustomize/heimdall) | ❌ | ❌ |
@@ -124,11 +124,11 @@ TODO: Move all these to ArgoCD.
 | Name | In use? | ArgoCD |
 | ---- | ----- | --- |
 | [autotrim](/deployment/kubernetes/helm-values/autotrim) | ✅ | ✅ |
-| [nocodb](/deployment/kubernetes/helm-values/nocodb) | ✅ | ✅ |
+| [nocodb](/deployment/kubernetes/helm-values/nocodb) | ❌ | ✅ |
 | [zero2prod](/deployment/kubernetes/helm-values/zero2prod) | ✅ | ✅ |
 | [argo-cd](/deployment/kubernetes/helm-values/argo-cd) | ✅ | ❌ |
 | [democratic-csi](/deployment/kubernetes/helm-values/democratic-csi) | ✅ | ❌ |
-| [label-studio](/deployment/kubernetes/helm-values/label-studio) | ✅ | ❌ |
+| [label-studio](/deployment/kubernetes/helm-values/label-studio) | ❌ | ❌ |
 | [nextcloud](/deployment/kubernetes/helm-values/nextcloud) | ✅ | ❌ |
 | [triton-inference-server](/deployment/kubernetes/helm-values/triton-inference-server) | ✅ | ❌ |
 | [prefect](/deployment/kubernetes/helm-values/prefect) | ❌ | ❌ |
