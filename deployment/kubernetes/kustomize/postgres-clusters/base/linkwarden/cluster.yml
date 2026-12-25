@@ -7,9 +7,15 @@ spec:
   instances: 1
   primaryUpdateStrategy: unsupervised
 
-  # Require 1Gi of space
+  plugins:
+  - name: barman-cloud.cloudnative-pg.io
+    isWALArchiver: true
+    parameters:
+      barmanObjectName: linkwarden
+
+  # WAL collects here while S3 archiving fails, so keep headroom.
   storage:
-    size: 1Gi
+    size: 5Gi
     storageClass: freenas-iscsi-csi
   
   bootstrap:
