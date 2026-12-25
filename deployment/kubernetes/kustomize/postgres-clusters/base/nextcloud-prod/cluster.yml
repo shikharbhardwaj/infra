@@ -8,28 +8,13 @@ spec:
   instances: 1
   primaryUpdateStrategy: unsupervised
 
-  # NOTE: in-tree barmanObjectStore needs the barman-cloud-* CLI, which ONLY the
-  # "system" image flavor bundles (minimal/standard omit it). "system" is
-  # deprecated and goes away when in-tree Barman support does (~CNPG 1.31) — the
-  # migration target is a minimal/standard image + the Barman Cloud Plugin.
   imageName: ghcr.io/cloudnative-pg/postgresql:17-system-trixie
 
-  backup:
-    barmanObjectStore:
-      destinationPath: "s3://{{ cnpg_backup_bucket }}/nextcloud-prod"
-      s3Credentials:
-        accessKeyId:
-          name: aws-creds
-          key: ACCESS_KEY_ID
-        secretAccessKey:
-          name: aws-creds
-          key: ACCESS_SECRET_KEY
-      endpointURL: "https://{{ cnpg_backup_s3_endpoint }}"
-      wal:
-        compression: gzip
-        encryption: AES256
-    retentionPolicy: "7d"
-    target: primary
+  plugins:
+  - name: barman-cloud.cloudnative-pg.io
+    isWALArchiver: true
+    parameters:
+      barmanObjectName: nextcloud-prod
 
   storage:
     size: 10Gi

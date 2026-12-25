@@ -10,22 +10,11 @@ spec:
 
   imageName: ghcr.io/tensorchord/cloudnative-vectorchord:16-0.3.0
 
-  backup:
-    barmanObjectStore:
-      destinationPath: "s3://{{ cnpg_backup_bucket }}/immich"  # Update with your S3 bucket
-      s3Credentials:
-        accessKeyId:
-          name: aws-creds
-          key: ACCESS_KEY_ID
-        secretAccessKey:
-          name: aws-creds
-          key: ACCESS_SECRET_KEY
-      endpointURL: "https://{{ cnpg_backup_s3_endpoint }}"
-      wal:
-        compression: gzip
-        encryption: AES256
-    retentionPolicy: "7d"
-    target: primary
+  plugins:
+  - name: barman-cloud.cloudnative-pg.io
+    isWALArchiver: true
+    parameters:
+      barmanObjectName: immich
 
   storage:
     size: 8Gi
