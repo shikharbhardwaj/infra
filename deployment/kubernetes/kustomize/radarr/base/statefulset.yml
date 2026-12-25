@@ -17,7 +17,7 @@ spec:
         fsGroup: 1000
       containers:
       - name: radarr
-        image: lscr.io/linuxserver/radarr:latest
+        image: lscr.io/linuxserver/radarr:7.0.3.10918-ls331
         env:
         - name: PUID
           value: "1000"

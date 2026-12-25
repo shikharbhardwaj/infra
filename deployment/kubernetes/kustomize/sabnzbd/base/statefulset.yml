@@ -18,7 +18,7 @@ spec:
         supplementalGroups: [3001]
       containers:
       - name: sabnzbd
-        image: lscr.io/linuxserver/sabnzbd:latest
+        image: lscr.io/linuxserver/sabnzbd:5.2.0-ls288
         env:
         - name: PUID
           value: "1000"

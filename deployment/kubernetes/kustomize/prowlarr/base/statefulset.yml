@@ -17,7 +17,7 @@ spec:
         fsGroup: 1000
       containers:
       - name: prowlarr
-        image: lscr.io/linuxserver/prowlarr:latest
+        image: lscr.io/linuxserver/prowlarr:3.2.1.5871-ls174
         env:
         - name: PUID
           value: "1000"
@@ -34,7 +34,7 @@ spec:
             memory: 128Mi
             cpu: 100m
       - name: gluetun
-        image: qmcgaw/gluetun:v3
+        image: qmcgaw/gluetun:v3.40.3
         env:
         - name: VPN_SERVICE_PROVIDER
           value: surfshark
