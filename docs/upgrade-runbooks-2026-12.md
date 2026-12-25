@@ -26,23 +26,22 @@ the stricter 1.22 webhook, and it is the rollback floor that upstream names for
 
 ## 0. Blocker: the tenzing control plane
 
-On 2026-12-25 the API server stopped answering during these checks.
-`tenzing-noble-01` (6 GB) did not respond, and `tenzing-noble-03` reported
-`etcdserver: no leader`.
+On 2026-12-25 the API server stopped answering: `tenzing-noble-01` (then 6 GB)
+ran out of memory, and `tenzing-noble-03` reported `etcdserver: no leader`.
+noble-01 now has 12 GB, and both nodes are Ready. The two-member risk remains.
 
 - The cluster has **two** etcd members. Two members need both for quorum, so
   the loss of either node stops the whole API. This makes every node restart
   below a full control-plane outage.
-- noble-01 had out-of-memory kills on the same day.
 
 Before any cluster upgrade:
 
-1. Bring noble-01 back, and remove load from it or give it more memory. arete
-   has 24 GB and had about 10 GB available.
+1. Done: noble-01 has 12 GB. Watch it for new out-of-memory kills.
 2. Take an etcd snapshot on a server node: `sudo k3s etcd-snapshot save`.
    Copy it and `/var/lib/rancher/k3s/server/token` off the node.
 3. Make sure that `kubectl get --raw /readyz` is stable for a day.
-4. Decide on a third etcd member. It is the real fix.
+4. Keep etcd only on noble-03, and make noble-01 a worker (decided 2026-12-25).
+   thor already stops the cluster when it fails, because it has the storage.
 
 Work on one item at a time. Send large `kubectl` queries one by one.
 
@@ -53,7 +52,9 @@ Helm release `cloudnative-pg` in namespace `cloudnative-pg` (chart 0.20.2).
 **Path: 1.22.2 -> 1.30.2 (chart 0.29.2) -> 1.31.0 (chart 0.30.0).** Do not go
 directly to 1.31. Release 1.31 removes the HTTP fallback for the instance status
 port, and Pods made by an operator older than 1.24 still use HTTP. Upstream
-allows version jumps, but tells you to read the notes for every minor between.
+says that most versions are directly upgradable, but recommends each version in
+order. The jump to 1.30 is a choice: one database restart, not eight. Read the
+notes for every minor between.
 1.30 supports Kubernetes 1.34-1.36 and 1.31 supports 1.35-1.37. tenzing runs
 1.36; the current 1.22 supports only up to 1.28.
 
@@ -78,20 +79,21 @@ What applies here:
   Both target charts render correctly with our `values.yml`.
 - PostgreSQL 16, 17 and 18 are all supported by 1.31 (15-19).
 
-Backup. `coder`, `langfuse`, `linkwarden` and `paperless` have no scheduled
-backup. Dump all clusters:
+Backup. `linkwarden` and `paperless` have no scheduled backup. Dump all clusters:
 
 ```bash
-mkdir -p ~/cnpg-dumps && cd ~/cnpg-dumps
-kubectl get clusters.postgresql.cnpg.io,scheduledbackups.postgresql.cnpg.io -n cloudnative-pg -o yaml > cnpg.yaml
+set -o pipefail; umask 077
+mkdir -p ~/cnpg-dumps
+kubectl get clusters.postgresql.cnpg.io,scheduledbackups.postgresql.cnpg.io -n cloudnative-pg -o yaml > ~/cnpg-dumps/cnpg.yaml
 for c in $(kubectl get clusters.postgresql.cnpg.io -n cloudnative-pg -o jsonpath='{.items[*].metadata.name}'); do
   p=$(kubectl get clusters.postgresql.cnpg.io "$c" -n cloudnative-pg -o jsonpath='{.status.currentPrimary}')
-  kubectl exec -n cloudnative-pg "$p" -c postgres -- pg_dumpall -U postgres | gzip > "$c.sql.gz" || echo "FAILED: $c"
+  f=~/cnpg-dumps/$c.sql.gz
+  kubectl exec -n cloudnative-pg "$p" -c postgres -- pg_dumpall -U postgres | gzip > "$f" \
+    && zcat "$f" | tail -n 5 | grep -q 'cluster dump complete' && echo "OK: $c" || echo "FAILED: $c"
 done
-gzip -t ./*.sql.gz && ls -l
 ```
 
-Step A, operator to 1.30.2:
+Step A, operator to 1.30.2. Run it from the repository root:
 
 ```bash
 helm repo add cloudnative-pg https://cloudnative-pg.github.io/charts && helm repo update
@@ -122,7 +124,9 @@ commit that does all of this (edmund's `database.yaml` is the pattern):
 - Set `method: plugin` and `pluginConfiguration.name` on the `ScheduledBackup`.
 
 CD deploys on each push to `main`, so merge one cluster at a time. Start with
-`liftbook-staging`. Then run a `Backup`, and restore it into a scratch cluster.
+`liftbook-staging`. Then run a `Backup` with `method: plugin` and
+`pluginConfiguration.name: barman-cloud.cloudnative-pg.io` (the default method is
+still `barmanObjectStore`), and restore it into a scratch cluster.
 `system` images are only necessary for the in-tree method; change them later.
 
 Step C, 1.31.0: repeat step A with `--version 0.30.0`.
@@ -131,7 +135,7 @@ Rollback: `helm rollback cloudnative-pg` returns the operator, and restarts the
 databases again. Upstream does not document a downgrade across these versions
 **[unverified]**. Treat the dumps as the real rollback. The CRDs stay.
 
-## 2. cert-manager 1.18.0 -> 1.22.0
+## 2. cert-manager 1.21.4 -> 1.22.0 (1.18.0 -> 1.21.4 done 2026-12-25)
 
 Installed from the **static manifest**, not Helm. Upstream recommends one minor
 at a time, with the latest patch: **1.19.6 -> 1.20.5 -> 1.21.4 -> 1.22.0**. Never
@@ -144,15 +148,15 @@ What applies here: very little. All issuers are namespaced ACME `Issuer`s with a
 Cloudflare DNS-01 solver, and no `Certificate` sets `privateKey`, so the ECDSA
 default change has no effect. Check before 1.22: no duplicate `dnsNames`, and no
 wildcard CNAME delegation for `_acme-challenge` **[DNS side unverified]**.
-Do not run this near the first expiry: `nextcloud-prod` ends 2027-01-28 and
-renews about 30 days before that.
+Do not start before `nextcloud-prod` renews, on about 2026-12-29.
 
 ```bash
-kubectl get -A -o yaml issuer,clusterissuer,certificate > cert-manager-backup.yaml
-kubectl get secret -A --field-selector type=kubernetes.io/tls -o yaml > tls-secrets.yaml  # private keys: keep out of git
-kubectl get secret -n cert-manager -o yaml > cert-manager-secrets.yaml                    # same
+umask 077; B=~/upgrade-backups; mkdir -p "$B"   # private keys: never in the repository
+kubectl get -A -o yaml issuer,clusterissuer,certificate > "$B/cert-manager-backup.yaml"
+kubectl get secret -A --field-selector type=kubernetes.io/tls -o yaml > "$B/tls-secrets.yaml"
+kubectl get secret -n cert-manager -o yaml > "$B/cert-manager-secrets.yaml"
 
-for v in v1.19.6 v1.20.5 v1.21.4; do   # later: v1.22.0
+for v in v1.22.0; do   # v1.19.6, v1.20.5 and v1.21.4 are done; applying them again is a downgrade
   kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/$v/cert-manager.yaml || break
   for d in cert-manager cert-manager-cainjector cert-manager-webhook; do
     kubectl rollout status deploy/$d -n cert-manager --timeout=5m || break 2
@@ -162,75 +166,35 @@ done
 ```
 
 All certificates must stay `True`, with no new `Order`. Test one issue at the
-end: `cmctl renew tenzing-dev-cert -n tdarr`.
+end: `cmctl renew tenzing-dev-cert -n dev`.
 
 Interruption: none for traffic; Traefik serves the existing secrets.
 Rollback: apply the previous manifest. From 1.22, go back to 1.21.4 or later only.
 
-## 3. sealed-secrets 0.27.1 -> 0.41.2
+## 3. Remove sealed-secrets 0.27.1
 
-Helm release `sealed-secrets` in `kube-system`, chart 2.16.1 -> **2.22.0**. No
-intermediate version is documented. The project moved: the chart repository is
-now `https://bitnami.github.io/sealed-secrets`. Only two SealedSecrets exist and
-both belong to tailscale-operator. **If the operator is removed, uninstall
-sealed-secrets instead of upgrading it.**
-
-- 0.41.0 heals Secrets that were changed by hand: it puts the sealed value back.
-- 0.39 and 0.40 close decryption-oracle problems. This is the reason to upgrade.
-- Back up all 27 sealing keys. Without them no SealedSecret can be decrypted.
+No SealedSecret exists: tailscale-operator was the only user. Back up the sealing
+keys, because the old sealed values in the git history need them. Then uninstall:
 
 ```bash
-kubectl get secret -n kube-system -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > sealing-keys.yaml  # private: keep out of git
-helm repo add sealed-secrets https://bitnami.github.io/sealed-secrets && helm repo update
-helm show crds sealed-secrets/sealed-secrets --version 2.22.0 | kubectl apply --server-side --force-conflicts -f -
-helm upgrade sealed-secrets sealed-secrets/sealed-secrets -n kube-system \
-  --version 2.22.0 --set-string fullnameOverride=sealed-secrets-controller
-kubectl get sealedsecret -A
+umask 077; B=~/upgrade-backups; mkdir -p "$B"
+kubectl get sealedsecret -A    # must be empty
+kubectl get secret -n kube-system -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > "$B/sealing-keys.yaml"
+helm uninstall sealed-secrets -n kube-system
 ```
 
-Interruption: none; existing Secrets stay. Rollback: `helm rollback sealed-secrets`.
-Upgrade the local `kubeseal` too.
+## 4. snapshot-controller 6.2.2 -> 8.7.1 (done 2026-12-25)
 
-## 4. snapshot-controller 6.2.2 -> 8.7.1
+Helm release `snapshot-controller` in `kube-system`, Piraeus chart 5.4.1 with
+`keepCRDs=true`. For the next upgrade:
 
-Helm release `snapshot-controller` in `kube-system`, Piraeus chart 0.2.4 ->
-**5.4.1**. The snapshot CRDs already store `v1`.
-
-- Chart v5 makes the CRDs normal chart resources, with `keepCRDs: false`. **If
-  Helm owns the CRDs, `helm uninstall` deletes them, and all snapshots with
-  them.** Set `keepCRDs=true`.
-- The two VolumeSnapshots (`coder-postgres-snapshot-2024-07-14` and
-  `config-vaultwarden-0-snapshot`) use `deletionPolicy: Delete`. Never delete the
+- Keep `keepCRDs=true`. Helm now owns the CRDs, and without it `helm uninstall`
+  deletes them, and all snapshots with them.
+- Do not roll back to revision 1. It is chart 0.2.4, which has no CRDs and a
+  different, immutable Deployment selector.
+- `config-vaultwarden-0-snapshot` has `deletionPolicy: Delete`. Never delete the
   CRDs to repair a failed upgrade.
-- The chart enables the group snapshot feature gate and its CRDs. No local
-  driver uses it.
-- The csi-snapshotter sidecars are v6.3.0 (one release) and v8.2.1 (the other).
-  They belong to democratic-csi, and are not changed here.
-- The chart default is one replica. Three run now, all on noble-01. One is enough.
-
-```bash
-kubectl get crd volumesnapshots.snapshot.storage.k8s.io volumesnapshotcontents.snapshot.storage.k8s.io \
-  volumesnapshotclasses.snapshot.storage.k8s.io -o custom-columns=N:.metadata.name,S:.status.storedVersions
-kubectl get volumesnapshot,volumesnapshotcontent,volumesnapshotclass -A -o yaml > snapshots.yaml
-
-for c in volumesnapshots volumesnapshotcontents volumesnapshotclasses; do
-  kubectl annotate crd $c.snapshot.storage.k8s.io --overwrite \
-    meta.helm.sh/release-name=snapshot-controller meta.helm.sh/release-namespace=kube-system
-  kubectl label crd $c.snapshot.storage.k8s.io --overwrite app.kubernetes.io/managed-by=Helm
-done
-helm repo add piraeus-charts https://piraeus.io/helm-charts/ && helm repo update
-# The Deployment selector changed in chart 5 and is immutable. Only the controller goes.
-kubectl delete deploy snapshot-controller -n kube-system
-helm upgrade snapshot-controller piraeus-charts/snapshot-controller -n kube-system \
-  --version 5.4.1 --set keepCRDs=true
-```
-
-Run `helm upgrade` with `--dry-run=server` first. Test with a new VolumeSnapshot
-of a small iSCSI volume, then delete it.
-
-Interruption: only snapshot operations. Rollback: `helm rollback` returns the
-controller. Check first that revision 1 does not remove the CRDs
-(`helm rollback --dry-run`) **[unverified]**.
+- Still open: test with a new VolumeSnapshot of a small volume, then delete it.
 
 ## 5. Immich 3.2.0 -> 4.0.1
 
@@ -257,9 +221,8 @@ Other changes that apply here:
   Docker Compose, and does not apply to a CNPG cluster.
 - `valkey.master.persistence.enabled` in the Application is no longer a chart key.
 
-Step A, VectorChord (after the Barman plugin migration, so that the new image
-does not need the barman tools; before it, check that the image has
-`barman-cloud-backup`):
+Step A, VectorChord (the image includes Barman 3.19.1, so the order with the
+plugin migration is a preference):
 
 1. Dump: use the section 1 loop, and run an on-demand `Backup`.
 2. In `postgres-clusters/base/immich/cluster.yml` set
@@ -307,15 +270,17 @@ of data. The newest Linux release is 6.4.0.53.
 and later only, on Ubuntu 20.04, and each stage removes and reinstalls the
 controller. Not recommended.
 
-**Recommended: a new VM.** Ubuntu 24.04 (needs 5.15.20 or later), 4 GB of memory,
-OpenJDK 21, `jsvc`, MongoDB 8.0 (packages exist for 24.04; CPU type `host`), and
-Omada 6.4.
+**Recommended: a new VM.** Ubuntu 24.04, 4 GB of memory, OpenJDK 21, `jsvc`,
+MongoDB 8.0 (packages exist for 24.04; CPU type `host`), and Omada **6.3.0.x
+first**. Go to 6.4 later: it accepts a direct upgrade only from 6.3.0 or later.
 
 1. Back up in the UI (settings, and the site data), and download the file. The
    `autobackup` directory is empty, so there are **no** automatic backups now.
    Take a `vzdump` of VM 106 too.
-2. **Check that 6.4 accepts a 5.13 backup [unverified].** If it does not, use
-   5.15.20 or later as a middle step on the new VM.
+2. **Check that 6.3 accepts a 5.13 backup [unverified].** Upstream accepts files
+   from v5.0 or later, but also says that Backup/Restore is not for a different
+   controller, and names Controller Migration for that. If the restore fails, use
+   Controller Migration, or 5.15.20 or later as a middle step.
 3. Install:
 
    ```bash
@@ -323,19 +288,23 @@ Omada 6.4.
    curl -fsSL https://pgp.mongodb.com/server-8.0.asc | sudo gpg -o /usr/share/keyrings/mongodb-server-8.0.gpg --dearmor
    echo "deb [ arch=amd64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
    sudo apt update && sudo apt install -y mongodb-org
-   sudo dpkg -i Omada_Network_Application_v6.4.0.*_linux_x64_*.deb
+   sudo dpkg -i Omada_*v6.3.0.*_linux_x64_*.deb   # not 6.4
    ```
 
 4. Stop the old VM, give its address to the new VM, and restore the backup.
    Two controllers must not run with the same devices.
 5. Move the other service on VM 106 (Nginx Proxy Manager), or keep it there.
    Test `omada-exporter` against the new API.
+6. Before 6.4: find devices with a "!" in the device list. They have legacy
+   firmware (ECSPv1), and 6.4 does not manage them. Update their firmware first.
+   After that, a return to VM 106 can fail. 6.4 uses port 8044 for updates.
 
 Interruption: APs, switches and the ER605 keep their configuration while the
 controller is off. Portal login and statistics stop. The ER605 WAN policy routes
 in `isp-er605-monitoring.md` must still be there after the restore.
 Rollback: stop the new VM and start VM 106. Keep it for some weeks. A device
-firmware update from the new controller can prevent this, so do none at first.
+firmware update from the new controller can prevent this, so do none before you
+are sure of 6.3.
 
 ## 7. Proxmox 8.4 -> 9 on arete and thor
 
@@ -377,13 +346,10 @@ them. `pve8to9` found no Ceph configuration.
   hangs. If it returns, pin the previous kernel or try `pcie_aspm=off`.
 - **thor's bond** uses `enp34s0` (r8169) and `enp37s0d1` (mlx4). A rename breaks
   it too. The `pve-network-interface-pinning` tool ships with PVE 9.
-- **No remote console was found for either node.** Somebody must be at the
-  machine in Delhi, with a screen and keyboard. The upgrade must not run through
-  the GUI console.
-- **Backups fail every night now.** All `vzdump` jobs write to `pbs-test-server`,
-  which has no reachable server. The only local dump found is VM 100 on thor, from
-  2026-08-18. Arrange a target first. thor's root has 34 GB free, which is not
-  enough for its guests.
+- **Somebody must be at the machine**, with a screen and keyboard. The upgrade
+  must not run through the GUI console.
+- **A working backup target is necessary first.** thor's root does not have
+  enough free space for its guests.
 - jellyfin's thin volume is 98 % full. Free space before a backup snapshot.
 
 ### Steps for each node, arete first
@@ -397,6 +363,8 @@ tar czf /root/pre-pve9-$(hostname).tgz /etc /var/lib/pve-cluster   # then copy i
 ip -br link > /root/nics-before; lspci -nn > /root/pci-before; pveversion -v > /root/pkgs-before
 sed -i 's/bullseye/bookworm/' /etc/apt/sources.list.d/tailscale.list      # arete
 apt remove systemd-boot && dkms remove ryzen_smu/0.1.5 --all              # thor
+# Microcode: add non-free-firmware to the Debian lines in sources.list first.
+apt update && apt install intel-microcode     # arete; amd64-microcode on thor
 echo 'grub-efi-amd64 grub2/force_efi_extra_removable boolean true' | debconf-set-selections -v -u
 apt update && apt dist-upgrade && apt install --reinstall grub-efi-amd64
 pve8to9 --full        # must show 0 failures
