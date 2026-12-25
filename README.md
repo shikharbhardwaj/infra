@@ -73,7 +73,7 @@ first when adding/removing a host, then bring this table in line with it.
 | ---- | ---- | -------- | ---- | -------- |
 | `tenzing` | Kubernetes cluster | DEL (VMs on arete/thor) | Hosts most apps (kustomize/helm, see App inventory below) | See App inventory |
 | `tyr` | Oracle Cloud VM | OCI Mumbai | Public-facing utility host | traefik, crafty, uptime-kuma, victoria-metrics, vmagent, vmalert, grafana, corosync-qnetd |
-| `gliese` | Windows machine | AMS | Home services host | traefik, actual-budget, replay-hub, ah-invoices, uptime-kuma (being drained to edmund) |
+| `gliese` | Windows machine | AMS | Home services host | traefik, actual-budget, replay-hub, ah-invoices (being drained to edmund) |
 | `mac` | MacBook Pro (M4 Max) | - | Local model node | LM Studio |
 | `arete` | Proxmox VE host | DEL | Hypervisor, DEL cluster (`homelab`) | - |
 | `thor` | Proxmox VE host | DEL | Hypervisor, DEL cluster (`homelab`) | - |
