@@ -1,6 +1,7 @@
 # Upgrade runbooks, December 2026
 
-Plans only. No step here has been run. The live state was read on 2026-12-25.
+cert-manager 1.21.4 and snapshot-controller 8.7.1 were installed on 2026-12-25.
+The other steps are plans. The live state was read on 2026-12-25.
 Read the upstream page again before each step, because patch versions move.
 **[unverified]** marks a claim that was not confirmed against this setup.
 
@@ -10,8 +11,8 @@ Read the upstream page again before each step, because patch versions move.
 |---|---|---|---|
 | 0 | Make the tenzing control plane stable | - | Blocks 1-6 |
 | 1 | Back up (each section lists its items) | None | 0 |
-| 2 | cert-manager 1.18.0 -> 1.21.4 | None for served certs | 0 |
-| 3 | snapshot-controller, sealed-secrets | None for running apps | 0 |
+| 2 | cert-manager 1.18.0 -> 1.21.4 (done) | None for served certs | 0 |
+| 3 | snapshot-controller (done), remove sealed-secrets | None for running apps | 0 |
 | 4 | CloudNativePG 1.22.2 -> 1.30.2 | Each database restarts once | 0, 1 |
 | 5 | Barman Cloud Plugin, then CNPG 1.31.0 | Two more restarts | 2, 4 |
 | 6 | Immich: VectorChord, then 4.0.1 | About 30 min **[unverified]** | 5 |
@@ -193,8 +194,7 @@ Upgrade the local `kubeseal` too.
 ## 4. snapshot-controller 6.2.2 -> 8.7.1
 
 Helm release `snapshot-controller` in `kube-system`, Piraeus chart 0.2.4 ->
-**5.4.1**. The snapshot CRDs already store `v1` **[read failed when the API
-stopped; confirm with the first command]**.
+**5.4.1**. The snapshot CRDs already store `v1`.
 
 - Chart v5 makes the CRDs normal chart resources, with `keepCRDs: false`. **If
   Helm owns the CRDs, `helm uninstall` deletes them, and all snapshots with
@@ -219,6 +219,8 @@ for c in volumesnapshots volumesnapshotcontents volumesnapshotclasses; do
   kubectl label crd $c.snapshot.storage.k8s.io --overwrite app.kubernetes.io/managed-by=Helm
 done
 helm repo add piraeus-charts https://piraeus.io/helm-charts/ && helm repo update
+# The Deployment selector changed in chart 5 and is immutable. Only the controller goes.
+kubectl delete deploy snapshot-controller -n kube-system
 helm upgrade snapshot-controller piraeus-charts/snapshot-controller -n kube-system \
   --version 5.4.1 --set keepCRDs=true
 ```
