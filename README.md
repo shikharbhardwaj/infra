@@ -105,9 +105,6 @@ TODO: Move all these to ArgoCD.
 | [kavita](/deployment/kubernetes/kustomize/kavita) | ✅ | ❌ |
 | [letsencrypt](/deployment/kubernetes/kustomize/letsencrypt) | ✅ | ❌ |
 | [main-ingress](/deployment/kubernetes/kustomize/main-ingress) | ✅ | ❌ |
-| [minio](/deployment/kubernetes/kustomize/minio) | ✅ | ❌ |
-| [mlflow](/deployment/kubernetes/kustomize/mlflow) | ✅ | ❌ |
-| [postgres-mlflow](/deployment/kubernetes/kustomize/postgres-mlflow) | ✅ | ❌ |
 | [prowlarr](/deployment/kubernetes/kustomize/prowlarr) | ✅ | ❌ |
 | [radarr](/deployment/kubernetes/kustomize/radarr) | ✅ | ❌ |
 | [readarr](/deployment/kubernetes/kustomize/readarr) | ✅ | ❌ |

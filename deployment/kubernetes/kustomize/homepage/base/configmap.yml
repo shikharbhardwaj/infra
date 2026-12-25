@@ -70,11 +70,6 @@ data:
               type: paperlessngx
               url: https://paperless.{{ host }}
               key: {{ paperless_api_key }}
-        - MLFlow:
-            href: https://mlflow.{{ host }}
-            ping: https://mlflow.{{ host }}
-            description: ML experiment and model organization
-            icon: https://mlflow.{{ host }}/static-files/favicon.ico
         - Argo CD:
             href: https://argocd.{{ host }}
             ping: https://argocd.{{ host }}
@@ -90,11 +85,6 @@ data:
             ping: https://labelstudio.{{ host }}
             description: Annotation and labelling project organization
             icon: https://labelstudio.{{ host }}/favicon.ico
-        - MinIO:
-            href: https://minio.{{ host }}
-            ping: https://minio.{{ host }}
-            description: Object storage
-            icon: minio.png
 
     - Media:
         - Radarr:
