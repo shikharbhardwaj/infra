@@ -95,7 +95,7 @@ need the `Application` object re-applied, because their `Application` points at 
 | Target | After merge to `main` |
 |---|---|
 | `immich`, `nextcloud` | **Manual.** `kubectl apply -f <the Application yml>` then `argocd app sync <name>` (no automated syncPolicy). |
-| `nocodb` (once imported) | Manual apply of the Application; its own auto-sync then rolls the chart. |
+| `nocodb` (once imported) | Manual apply of the Application; its auto-sync is off while the app is hibernated. |
 
 ### Closing the loop (optional, removes the manual apply)
 
