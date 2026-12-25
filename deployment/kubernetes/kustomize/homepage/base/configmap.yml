@@ -118,6 +118,7 @@ data:
               type: jellyfin
               url: http://{{ jellyfin_tailscale_ip }}:8096
               key: {{ jellyfin_api_key }}
+              version: 2
               enableBlocks: true
         - Kavita:
             href: https://kavita.{{ host }}
