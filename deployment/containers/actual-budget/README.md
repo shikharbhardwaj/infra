@@ -4,7 +4,7 @@ Actual Budget is a local-first personal finance tool based on zero-based budgeti
 
 ## Container Details
 
-- **Image**: `actualbudget/actual-server:latest`
+- **Image**: `actualbudget/actual-server`, pinned in `actual-budget.container` (Renovate proposes updates)
 - **Port**: 5006
 - **Data Volume**: `~/containers/actual-budget/data` mounted to `/data`
 
