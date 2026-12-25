@@ -14,8 +14,8 @@ Read the upstream page again before each step, because patch versions move.
 | 1 | Back up (each section lists its items) | None | 0 |
 | 2 | cert-manager 1.18.0 -> 1.21.4 (done) | None for served certs | 0 |
 | 3 | snapshot-controller (done), remove sealed-secrets | None for running apps | 0 |
-| 4 | CloudNativePG 1.22.2 -> 1.30.2 | Each database restarts once | 0, 1 |
-| 5 | Barman Cloud Plugin, then CNPG 1.31.0 | Two more restarts | 2, 4 |
+| 4 | CloudNativePG 1.22.2 -> 1.30.2 (done) | Each database restarts once | 0, 1 |
+| 5 | Barman Cloud Plugin (done), then CNPG 1.31.0 | One more restart | 2, 4 |
 | 6 | Immich: VectorChord, then 4.0.1 | About 30 min **[unverified]** | 5 |
 | 7 | Omada 6.4 (6.3 done) | Management only | - |
 | 8 | Proxmox 9 on arete | arete guests + noble-01's pods | 0, backups |
@@ -87,7 +87,7 @@ for c in $(kubectl get clusters.postgresql.cnpg.io -n cloudnative-pg -o jsonpath
 done
 ```
 
-Step A, operator to 1.30.2. Run it from the repository root:
+Step A, operator to 1.30.2 (done 2026-12-25). Run it from the repository root:
 
 ```bash
 helm repo add cloudnative-pg https://cloudnative-pg.github.io/charts && helm repo update
@@ -100,29 +100,15 @@ kubectl get clusters.postgresql.cnpg.io -n cloudnative-pg -w
 Before you continue, all clusters must be healthy, and an on-demand `Backup` of
 `immich` and `nextcloud-prod` must complete.
 
-Step B, plugin (cert-manager first, section 2):
+Step B, plugin (done 2026-12-25): Helm release `plugin-barman-cloud`, chart 0.9.0,
+in the operator's namespace. A plugin backup of `liftbook-staging` was restored
+into a scratch cluster with the same row counts. To test a restore again, make a
+scratch `Cluster` with `bootstrap.recovery` and an `externalClusters` entry that
+names the `ObjectStore`. Give it no `plugins`, so that it cannot write to the
+archive of the source.
 
-```bash
-helm install plugin-barman-cloud cloudnative-pg/plugin-barman-cloud \
-  -n cloudnative-pg --version 0.9.0
-```
-
-It must be in the operator's namespace. For each of the three clusters, make one
-commit that does all of this. The pattern is `database.yaml` from the removed
-edmund host: `git show ec0ce15:deployment/talos/edmund/apps/litellm/database.yaml`.
-
-- Add an `ObjectStore`. Copy `barmanObjectStore` into `spec.configuration`, with
-  the same `destinationPath` and `encryption: AES256`. Move `retentionPolicy` to
-  `spec.retentionPolicy`.
-- Remove `spec.backup` and add `spec.plugins` in the **same** apply. The webhook
-  rejects the plugin while the old stanza is there.
-- Set `method: plugin` and `pluginConfiguration.name` on the `ScheduledBackup`.
-
-CD deploys on each push to `main`, so merge one cluster at a time. Start with
-`liftbook-staging`. Then run a `Backup` with `method: plugin` and
-`pluginConfiguration.name: barman-cloud.cloudnative-pg.io` (the default method is
-still `barmanObjectStore`), and restore it into a scratch cluster.
-`system` images are only necessary for the in-tree method; change them later.
+The old in-tree `Backup` objects are not removed by the plugin's retention.
+Delete them by hand after their data has expired.
 
 Step C, 1.31.0: repeat step A with `--version 0.30.0`.
 
