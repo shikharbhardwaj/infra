@@ -7,7 +7,25 @@ spec:
   instances: 1
   primaryUpdateStrategy: unsupervised
 
-  imageName: ghcr.io/cloudnative-pg/postgresql:18-minimal-trixie
+  # In-tree barmanObjectStore needs a "system" image, see nextcloud-prod.
+  imageName: ghcr.io/cloudnative-pg/postgresql:18-system-trixie
+
+  backup:
+    barmanObjectStore:
+      destinationPath: "s3://{{ cnpg_backup_bucket }}/liftbook-staging"
+      s3Credentials:
+        accessKeyId:
+          name: aws-creds
+          key: ACCESS_KEY_ID
+        secretAccessKey:
+          name: aws-creds
+          key: ACCESS_SECRET_KEY
+      endpointURL: "https://{{ cnpg_backup_s3_endpoint }}"
+      wal:
+        compression: gzip
+        encryption: AES256
+    retentionPolicy: "30d"
+    target: primary
 
   # WAL collects here while S3 archiving fails, so keep headroom.
   storage:
