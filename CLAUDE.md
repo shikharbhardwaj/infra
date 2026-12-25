@@ -19,9 +19,11 @@ gliese (and saras's VM, truenas-saras) are in **AMS**; tyr is OCI
   `tenzing-noble-03` (on thor) is the only control-plane/etcd node, and
   `tenzing-noble-01` (on arete) is an agent. Two etcd members lost quorum
   whenever either one died, and thor already has all the storage, so a second
-  member added no safety. etcd snapshots exist only on noble-03's disk. Never
-  run `k3s-uninstall.sh`/`k3s-killall.sh` with NAS shares mounted: they
-  `rm -rf` kubelet mount paths.
+  member added no safety. etcd snapshots exist only on noble-03's disk.
+  Never run `k3s-uninstall.sh`/`k3s-killall.sh` with NAS shares mounted:
+  uninstall runs `rm -rf /var/lib/kubelet` even if an unmount failed, which
+  deletes the NAS data. Drain the node, stop k3s, and check that
+  `grep /var/lib/kubelet /proc/mounts` shows no NFS or iSCSI mount first.
 - **tyr** — Oracle Cloud VM (Linux). Runs traefik, crafty, uptime-kuma, and
   `external-routes` (see below) via podman quadlets + `systemd --user`.
   Standard traefik ports (80/443/8080). Also hosts the fleet's monitoring
