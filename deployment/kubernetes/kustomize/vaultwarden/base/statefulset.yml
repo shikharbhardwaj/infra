@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: vaultwarden
-        image: vaultwarden/server
+        image: vaultwarden/server:1.38.0
         envFrom:
           - secretRef:
               name: vaultwarden-config

@@ -59,7 +59,7 @@ spec:
         - "--chromium-disable-javascript=true"
         - "--chromium-allow-list=file:///tmp/.*"
       - name: "tika"
-        image: "docker.io/apache/tika:latest"
+        image: "docker.io/apache/tika:4.3.0"
       - name: "redis"
         image: docker.io/library/redis:7
         volumeMounts:

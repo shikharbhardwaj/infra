@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
       - name: openspeedtest
-        image: openspeedtest/latest
+        image: openspeedtest/latest:v2.0.9
         ports:
         - containerPort: 3000
           name: http
