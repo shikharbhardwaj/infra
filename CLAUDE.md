@@ -325,11 +325,13 @@ Personal RAG/assistant stack over an Obsidian vault. Load-bearing pieces:
   (`freenas-api-*` drivers) uses REST - don't upgrade tenzing's TrueNAS to
   26 until democratic-csi ships WebSocket support (upstream issue #509) or
   tenzing moves to TrueNAS's own truenas-csi (WebSocket).
-- **CNPG's in-tree `barmanObjectStore` goes away in 1.32**; the replacement is
-  the Barman Cloud Plugin (`docs/upgrade-runbooks-2026-12.md`).
-- Working examples of truenas-csi and the plugin are in git history, from the
-  decommissioned edmund (Talos) host: `git show ec0ce15:deployment/talos/edmund/csi/values.yaml`
-  and `git show ec0ce15:deployment/talos/edmund/apps/litellm/database.yaml`.
+- **CNPG backs up via the Barman Cloud Plugin** (Helm release
+  `plugin-barman-cloud`, installed by hand next to the operator), never the
+  in-tree `barmanObjectStore`, which goes away in 1.32. A `Backup` needs
+  `method: plugin`; the default is still the old method. If archiving fails,
+  WAL fills the database volume, so don't go below 5Gi.
+- A working example of truenas-csi is in git history, from the decommissioned
+  edmund (Talos) host: `git show ec0ce15:deployment/talos/edmund/csi/values.yaml`.
 
 ## Known outstanding issues
 
