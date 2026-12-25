@@ -1,6 +1,6 @@
-# Helm chart upgrades
+# Helm chart and container image upgrades
 
-Third-party Helm charts are version-pinned in git. [Renovate](https://docs.renovatebot.com/)
+Third-party Helm charts and container images are version-pinned in git. [Renovate](https://docs.renovatebot.com/)
 (`renovate.json5` + `.github/workflows/renovate.yml`) watches those pins and
 opens a PR when a newer version is published. Renovate only **proposes** — a
 human reviews and merges, and for most targets a human also applies the result
@@ -35,6 +35,8 @@ majors `chart-major-review`. Before merging any chart PR:
 | `immich` | `deployment/kubernetes/argocd/immich.yml` | git-tagged chart (`immich-<semver>`) |
 | `nextcloud` | `deployment/kubernetes/argocd/nextcloud.yml` | Helm repo |
 
+Container images are covered too, see [Container images](#container-images).
+
 **Not covered / excluded:**
 
 - `liftbook-staging` — your own app, pinned to a git SHA (that's app CD, not a
@@ -45,7 +47,45 @@ majors `chart-major-review`. Before merging any chart PR:
 - `nocodb` — a live Argo app, but its `Application` is **not in git** (see
   drift note below), so Renovate can't see it yet.
 
-## Apply matrix — what happens after a PR merges
+## Container images
+
+| Images in | Applied after merge by |
+|---|---|
+| `deployment/kubernetes/kustomize/**` | `cd.yml`, for apps with a `live` environment |
+| `deployment/containers/**/*.container` | `cd-containers.yml` |
+| `deployment/talos/edmund/apps/**` | `cd-edmund.yml` |
+
+Unlike the chart PRs, **merging an image PR deploys it**, and the container
+restarts. PRs are grouped to keep the count low:
+
+- Minor and patch updates share one PR, and the `lscr.io/linuxserver` media
+  apps share another. Each major gets its own PR.
+- Apps that own data (databases, Paperless, CouchDB, Vaultwarden, LiteLLM, ...)
+  are never grouped, and carry the `stateful-review` label. Back up first: a
+  revert does not undo a migration. Majors of the databases, Immich, Nextcloud
+  and Paperless open only after a tick in the dependency dashboard.
+- `gluetun` also waits for a tick: its DNS handling has broken deluge before.
+- At most 6 PRs are open at once. The rest wait in the dashboard.
+
+Renovate only updates a version tag, so it does nothing for `latest`. Pin a new
+app to an exact version. To pin a running `latest` without changing it, find the
+version tag whose digest equals the running one (`imageID` in the pod status).
+
+**Not covered:**
+
+- `ghcr.io/shikharbhardwaj/*` — own images, tagged by commit SHA.
+- CNPG `imageName` — a Postgres major needs an upgrade procedure, not a tag bump.
+- `deployment/talos/edmund/patches` — Talos and the kubelet are upgraded with
+  `talosctl`.
+- Chart versions in `playbooks/bootstrap-edmund.yml`, and `deployment/truenas`,
+  which is applied by hand.
+- Kustomize apps marked `deprecated` in `config.json`.
+
+**`AutoUpdate=registry` on a pinned quadlet** no longer moves it to a new
+version, because podman only checks the same tag for a new digest. Version
+updates then come from Renovate.
+
+## Apply matrix — what happens after a chart PR merges
 
 The pins live in git, but no target closes the GitOps loop on its own. They
 need the `Application` object re-applied, because their `Application` points at the *upstream* chart repo (not this infra repo), so changing
