@@ -117,16 +117,6 @@ spec:
             name: ttyd
             port: 
               number: 7681
-  - host: "readarr.{{ host }}"
-    http:
-      paths:
-      - pathType: Prefix
-        path: "/"
-        backend:
-          service:
-            name: readarr
-            port: 
-              number: 8787
   - host: "kavita.{{ host }}"
     http:
       paths:

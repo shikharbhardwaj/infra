@@ -107,7 +107,6 @@ TODO: Move all these to ArgoCD.
 | [main-ingress](/deployment/kubernetes/kustomize/main-ingress) | ✅ | ❌ |
 | [prowlarr](/deployment/kubernetes/kustomize/prowlarr) | ✅ | ❌ |
 | [radarr](/deployment/kubernetes/kustomize/radarr) | ✅ | ❌ |
-| [readarr](/deployment/kubernetes/kustomize/readarr) | ✅ | ❌ |
 | [sonarr](/deployment/kubernetes/kustomize/sonarr) | ✅ | ❌ |
 | [ttyd](/deployment/kubernetes/kustomize/ttyd) | ✅ | ❌ |
 | [vaultwarden](/deployment/kubernetes/kustomize/vaultwarden) | ✅ | ❌ |
