@@ -61,8 +61,8 @@ notes for every minor between.
 What applies here:
 
 - **In-tree `barmanObjectStore` still works in 1.31. It is removed in 1.32**
-  (planned for about March 2027). The comments in `postgres-clusters/` and
-  edmund's `database.yaml` that say 1.31 are out of date. After 1.32 the operator
+  (planned for about March 2027). The comments in `postgres-clusters/`
+  that say 1.31 are out of date. After 1.32 the operator
   stops managing a cluster that still uses it. Do not go to 1.32 before the
   plugin migration. Affected: `immich`, `nextcloud-prod`, `liftbook-staging`.
 - The plugin needs CNPG **1.30 or newer** and cert-manager. This is why it sits
@@ -114,7 +114,8 @@ helm install plugin-barman-cloud cloudnative-pg/plugin-barman-cloud \
 ```
 
 It must be in the operator's namespace. For each of the three clusters, make one
-commit that does all of this (edmund's `database.yaml` is the pattern):
+commit that does all of this. The pattern is `database.yaml` from the removed
+edmund host: `git show ec0ce15:deployment/talos/edmund/apps/litellm/database.yaml`.
 
 - Add an `ObjectStore`. Copy `barmanObjectStore` into `spec.configuration`, with
   the same `destinationPath` and `encryption: AES256`. Move `retentionPolicy` to

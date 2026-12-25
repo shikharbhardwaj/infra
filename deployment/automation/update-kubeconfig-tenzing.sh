@@ -5,7 +5,7 @@
 # kubectl then fails with "the server has asked for the client to provide
 # credentials".
 #
-# Only the `tenzing` entries are replaced; other contexts (edmund, ...) and the
+# Only the `tenzing` entries are replaced; other contexts and the
 # current context are left alone. The previous file is kept as config.bak-<ts>.
 #
 # Usage: update-kubeconfig-tenzing.sh [server-node]   (default: tenzing-noble-03)
