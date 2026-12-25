@@ -41,7 +41,6 @@ Container images are covered too, see [Container images](#container-images).
 
 - `liftbook-staging` — your own app, pinned to a git SHA (that's app CD, not a
   dependency update).
-- `tdarr` — vendored wrapper chart, `appVersion: latest` (no upstream pin).
 - `helm-values/argo-cd/applications/nextcloud-prod.yaml` — stale, references an
   Application that isn't deployed; ignored in `renovate.json5`.
 - `nocodb` — a live Argo app, but its `Application` is **not in git** (see
