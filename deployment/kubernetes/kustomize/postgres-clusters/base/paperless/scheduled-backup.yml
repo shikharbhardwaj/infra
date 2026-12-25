@@ -1,0 +1,16 @@
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: paperless-daily-backup
+  namespace: cloudnative-pg
+spec:
+  # CNPG cron is 6-field (seconds first); this is daily at 02:00:00.
+  schedule: "0 0 2 * * *"
+  backupOwnerReference: self
+  cluster:
+    name: paperless
+  immediate: true
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
