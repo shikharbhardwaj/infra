@@ -16,6 +16,12 @@ gliese (and saras's VM, truenas-saras) are in **AMS**; tyr is OCI
   under `deployment/kubernetes/`. CD via `cd.yml` (self-hosted runner ->
   `deployment/automation/deploy.sh` -> `kubectl`), unconditional on every
   push to `main`. TODO in README: migrate to ArgoCD.
+  `tenzing-noble-03` (on thor) is the only control-plane/etcd node, and
+  `tenzing-noble-01` (on arete) is an agent. Two etcd members lost quorum
+  whenever either one died, and thor already has all the storage, so a second
+  member added no safety. etcd snapshots exist only on noble-03's disk. Never
+  run `k3s-uninstall.sh`/`k3s-killall.sh` with NAS shares mounted: they
+  `rm -rf` kubelet mount paths.
 - **tyr** — Oracle Cloud VM (Linux). Runs traefik, crafty, uptime-kuma, and
   `external-routes` (see below) via podman quadlets + `systemd --user`.
   Standard traefik ports (80/443/8080). Also hosts the fleet's monitoring
