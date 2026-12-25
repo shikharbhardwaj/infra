@@ -6,5 +6,6 @@ metadata:
 spec:
   cluster:
     name: immich
-  method: barmanObjectStore
-  target: "primary"
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
