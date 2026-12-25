@@ -5,7 +5,7 @@ update-proxmox-hosts:
 	ansible-playbook -i hosts playbooks/update-proxmox-hosts.yml
 
 # Re-fetch tenzing's k3s admin kubeconfig (its client cert expires yearly).
-# Other server node: make kubeconfig-tenzing NODE=tenzing-noble-01
+# noble-03 is the only server node.
 kubeconfig-tenzing:
 	deployment/automation/update-kubeconfig-tenzing.sh $(NODE)
 

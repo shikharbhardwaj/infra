@@ -58,8 +58,8 @@ template.
 
 #### Kubectl access
 
-`make kubeconfig-tenzing` fetches `/etc/rancher/k3s/k3s.yaml` from a k3s server
-node (`tenzing-noble-03` by default, `NODE=...` to override) and merges it into
+`make kubeconfig-tenzing` fetches `/etc/rancher/k3s/k3s.yaml` from
+`tenzing-noble-03`, the only k3s server node, and merges it into
 `~/.kube/config` as the `tenzing` context. Re-run it when kubectl starts saying
 "the server has asked for the client to provide credentials": the admin client
 cert is only valid for a year.

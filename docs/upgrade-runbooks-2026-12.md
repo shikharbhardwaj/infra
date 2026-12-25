@@ -9,41 +9,34 @@ Read the upstream page again before each step, because patch versions move.
 
 | # | Work | Interruption | Needs |
 |---|---|---|---|
-| 0 | Make the tenzing control plane stable | - | Blocks 1-6 |
+| 0 | Make the tenzing control plane stable (done) | - | - |
 | 1 | Back up (each section lists its items) | None | 0 |
 | 2 | cert-manager 1.18.0 -> 1.21.4 (done) | None for served certs | 0 |
 | 3 | snapshot-controller (done), remove sealed-secrets | None for running apps | 0 |
 | 4 | CloudNativePG 1.22.2 -> 1.30.2 | Each database restarts once | 0, 1 |
 | 5 | Barman Cloud Plugin, then CNPG 1.31.0 | Two more restarts | 2, 4 |
 | 6 | Immich: VectorChord, then 4.0.1 | About 30 min **[unverified]** | 5 |
-| 7 | Omada | Management only, if on a new VM | - |
-| 8 | Proxmox 9 on arete | arete guests + all of tenzing | 0, backups |
+| 7 | Omada 6.4 (6.3 done) | Management only | - |
+| 8 | Proxmox 9 on arete | arete guests + noble-01's pods | 0, backups |
 | 9 | Proxmox 9 on thor | All of tenzing, all DEL storage | 8 is stable |
 
 cert-manager stops at 1.21.4 for the first pass: it is the last release before
 the stricter 1.22 webhook, and it is the rollback floor that upstream names for
 1.22. Go to 1.22.0 when it has had a patch release, or after step 5.
 
-## 0. Blocker: the tenzing control plane
+## 0. The tenzing control plane (done 2026-12-25)
 
-On 2026-12-25 the API server stopped answering: `tenzing-noble-01` (then 6 GB)
-ran out of memory, and `tenzing-noble-03` reported `etcdserver: no leader`.
-noble-01 now has 12 GB, and both nodes are Ready. The two-member risk remains.
+The API server stopped on 2026-12-25 when `tenzing-noble-01` (then 6 GB) ran out
+of memory: two etcd members need both for quorum. noble-01 now has 12 GB and is a
+k3s agent. `tenzing-noble-03` on thor is the only server.
 
-- The cluster has **two** etcd members. Two members need both for quorum, so
-  the loss of either node stops the whole API. This makes every node restart
-  below a full control-plane outage.
+- A restart of noble-01 or arete no longer stops the API.
+- A restart of noble-03 or thor does. Running apps continue on noble-01, but thor
+  also has the storage.
 
-Before any cluster upgrade:
-
-1. Done: noble-01 has 12 GB. Watch it for new out-of-memory kills.
-2. Take an etcd snapshot on a server node: `sudo k3s etcd-snapshot save`.
-   Copy it and `/var/lib/rancher/k3s/server/token` off the node.
-3. Make sure that `kubectl get --raw /readyz` is stable for a day.
-4. Keep etcd only on noble-03, and make noble-01 a worker (decided 2026-12-25).
-   thor already stops the cluster when it fails, because it has the storage.
-
-Work on one item at a time. Send large `kubectl` queries one by one.
+Before each upgrade, take a snapshot on noble-03 with `sudo k3s etcd-snapshot
+save`. Copy it and `/var/lib/rancher/k3s/server/token` off the node, and compare
+the checksums. Work on one item at a time.
 
 ## 1. CloudNativePG 1.22.2 -> 1.31.0
 
@@ -255,57 +248,21 @@ Rollback: Immich does not support a downgrade after its migrations ran. Set the
 old `targetRevision`, and restore the dump from step B into a new database. The
 photo files are on the NAS. Take a ZFS snapshot of the library before step B.
 
-## 6. Omada 5.13.30.8 with MongoDB 3.4
+## 6. Omada 6.3.0.112 -> 6.4 (5.13 -> 6.3 done 2026-12-25)
 
-VM 106 on arete: Ubuntu 22.04, OpenJDK 8, MongoDB 3.4.24, 2 GB of memory, 538 MB
-of data. The newest Linux release is 6.4.0.53.
+VM 106 on arete: Ubuntu 24.04, OpenJDK 21, MongoDB 8.0, 4 GB of memory. The
+restore of a 5.13 backup into 6.3 worked. For that, finish the setup wizard with a
+temporary account, then use Global View -> Settings -> Maintenance -> Go to
+Restore. The router reconnects at that moment, so the site is offline for some
+minutes.
 
-| Controller | MongoDB | Minimum Java |
-|---|---|---|
-| older than 5.14.20 | 3.4 - 4.4 | 8 |
-| 5.14.20 to before 5.15.20 | 4.4 - 7 | 8 |
-| 5.15.20 to before 6.4.0 | 4.4 - 8 | 17 |
-| 6.4.0 and later | 4.4 - 8 | 21 |
+Before 6.4:
 
-**In place** needs 3.4 -> 3.6 -> 4.0 -> 4.2 -> 4.4 first. Upstream documents 3.6
-and later only, on Ubuntu 20.04, and each stage removes and reinstalls the
-controller. Not recommended.
-
-**Recommended: a new VM.** Ubuntu 24.04, 4 GB of memory, OpenJDK 21, `jsvc`,
-MongoDB 8.0 (packages exist for 24.04; CPU type `host`), and Omada **6.3.0.x
-first**. Go to 6.4 later: it accepts a direct upgrade only from 6.3.0 or later.
-
-1. Back up in the UI (settings, and the site data), and download the file. The
-   `autobackup` directory is empty, so there are **no** automatic backups now.
-   Take a `vzdump` of VM 106 too.
-2. **Check that 6.3 accepts a 5.13 backup [unverified].** Upstream accepts files
-   from v5.0 or later, but also says that Backup/Restore is not for a different
-   controller, and names Controller Migration for that. If the restore fails, use
-   Controller Migration, or 5.15.20 or later as a middle step.
-3. Install:
-
-   ```bash
-   sudo apt update && sudo apt install -y openjdk-21-jre-headless jsvc gnupg curl
-   curl -fsSL https://pgp.mongodb.com/server-8.0.asc | sudo gpg -o /usr/share/keyrings/mongodb-server-8.0.gpg --dearmor
-   echo "deb [ arch=amd64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
-   sudo apt update && sudo apt install -y mongodb-org
-   sudo dpkg -i Omada_*v6.3.0.*_linux_x64_*.deb   # not 6.4
-   ```
-
-4. Stop the old VM, give its address to the new VM, and restore the backup.
-   Two controllers must not run with the same devices.
-5. Move the other service on VM 106 (Nginx Proxy Manager), or keep it there.
-   Test `omada-exporter` against the new API.
-6. Before 6.4: find devices with a "!" in the device list. They have legacy
-   firmware (ECSPv1), and 6.4 does not manage them. Update their firmware first.
-   After that, a return to VM 106 can fail. 6.4 uses port 8044 for updates.
-
-Interruption: APs, switches and the ER605 keep their configuration while the
-controller is off. Portal login and statistics stop. The ER605 WAN policy routes
-in `isp-er605-monitoring.md` must still be there after the restore.
-Rollback: stop the new VM and start VM 106. Keep it for some weeks. A device
-firmware update from the new controller can prevent this, so do none before you
-are sure of 6.3.
+- Find devices with a "!" in the device list. They have legacy firmware (ECSPv1),
+  and 6.4 does not manage them. Update their firmware first.
+- 6.4 uses port 8044 for device firmware updates.
+- Remove the VM snapshot `pre_omada63` when 6.3 has worked for some days.
+- `omada-exporter` cannot sign in to 6.3. Repair or replace it.
 
 ## 7. Proxmox 8.4 -> 9 on arete and thor
 
@@ -332,7 +289,7 @@ them. `pve8to9` found no Ceph configuration.
 ### Risks
 
 - **thor supplies all DEL storage.** VM 100 (TrueNAS) backs almost every tenzing
-  volume, and VM 103 is an etcd member. A thor restart is a full tenzing outage.
+  volume, and VM 103 is the only k3s server. A thor restart is a full tenzing outage.
 - **HBA passthrough.** VM 100 owns an LSI SAS2008 at `0000:26:00`. Upstream
   reports that some passthrough VMs do not start on kernel 6.14 and later. The
   fix is to boot and pin an older kernel. If the PCI address changes, the VM does
@@ -374,13 +331,13 @@ pve8to9 --full        # must show 0 failures
 Back up every guest and test one restore. For thor, stop the consumers before the
 storage:
 
-1. `sudo systemctl stop k3s` on noble-03, then on noble-01, and shut down VMs 103
+1. `sudo systemctl stop k3s-agent` on noble-01, then `k3s` on noble-03, and shut down VMs 103
    (thor) and 108 (arete). Stop jellyfin (CT 104); it mounts the NAS.
 2. Shut down VM 100 last. Set `onboot 0` on it, to test passthrough by hand.
 
-For arete, shut down CT 104 and VMs 101, 106 and 108. The API server stops,
-because noble-01 is an etcd member. VM 101 (orion) is the GitHub runner, so CD
-does not run. The Omada controller stops too.
+For arete, shut down CT 104 and VMs 101, 106 and 108. Drain noble-01 first;
+the API stays up on noble-03. VM 101 (orion) is the GitHub runner, so CD does
+not run. The Omada controller stops too.
 
 ```bash
 # In tmux, on the node.
