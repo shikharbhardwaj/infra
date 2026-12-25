@@ -99,7 +99,6 @@ TODO: Move all these to ArgoCD.
 
 | Name | In use? | ArgoCD |
 | ---- | ----- | --- |
-| [autotrim-pv](/deployment/kubernetes/kustomize/autotrim-pv) | ✅ | ❌ |
 | [deluge](/deployment/kubernetes/kustomize/deluge) | ✅ | ❌ |
 | [homepage](/deployment/kubernetes/kustomize/homepage) | ✅ | ❌ |
 | [kavita](/deployment/kubernetes/kustomize/kavita) | ❌ | ❌ |
@@ -123,14 +122,11 @@ TODO: Move all these to ArgoCD.
 
 | Name | In use? | ArgoCD |
 | ---- | ----- | --- |
-| [autotrim](/deployment/kubernetes/helm-values/autotrim) | ✅ | ✅ |
 | [nocodb](/deployment/kubernetes/helm-values/nocodb) | ❌ | ✅ |
-| [zero2prod](/deployment/kubernetes/helm-values/zero2prod) | ✅ | ✅ |
 | [argo-cd](/deployment/kubernetes/helm-values/argo-cd) | ✅ | ❌ |
 | [democratic-csi](/deployment/kubernetes/helm-values/democratic-csi) | ✅ | ❌ |
 | [label-studio](/deployment/kubernetes/helm-values/label-studio) | ❌ | ❌ |
 | [nextcloud](/deployment/kubernetes/helm-values/nextcloud) | ✅ | ❌ |
 | [triton-inference-server](/deployment/kubernetes/helm-values/triton-inference-server) | ✅ | ❌ |
-| [prefect](/deployment/kubernetes/helm-values/prefect) | ❌ | ❌ |
 
 </details>
