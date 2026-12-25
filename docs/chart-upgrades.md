@@ -53,7 +53,6 @@ Container images are covered too, see [Container images](#container-images).
 |---|---|
 | `deployment/kubernetes/kustomize/**` | `cd.yml`, for apps with a `live` environment |
 | `deployment/containers/**/*.container` | `cd-containers.yml` |
-| `deployment/talos/edmund/apps/**` | `cd-edmund.yml` |
 
 Unlike the chart PRs, **merging an image PR deploys it**, and the container
 restarts. PRs are grouped to keep the count low:
@@ -76,10 +75,7 @@ version tag whose digest equals the running one (`imageID` in the pod status).
 
 - `ghcr.io/shikharbhardwaj/*` — own images, tagged by commit SHA.
 - CNPG `imageName` — a Postgres major needs an upgrade procedure, not a tag bump.
-- `deployment/talos/edmund/patches` — Talos and the kubelet are upgraded with
-  `talosctl`.
-- Chart versions in `playbooks/bootstrap-edmund.yml`, and `deployment/truenas`,
-  which is applied by hand.
+- `deployment/truenas`, which is applied by hand.
 - Kustomize apps marked `deprecated` in `config.json`.
 
 **`AutoUpdate=registry` on a pinned quadlet** no longer moves it to a new

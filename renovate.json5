@@ -10,7 +10,7 @@
   // always shows the current backlog regardless.
   schedule: ["before 6am on monday"],
   labels: ["dependencies"],
-  // Merging an image PR deploys it (cd.yml, cd-containers.yml, cd-edmund.yml).
+  // Merging an image PR deploys it (cd.yml, cd-containers.yml).
   automerge: false,
   // The rest waits in the dependency dashboard. No hourly limit, because the
   // weekly run is the only one.
@@ -27,12 +27,10 @@
   helmv3: {
     managerFilePatterns: ["deployment/kubernetes/helm-values/**/Chart.yaml"],
   },
-  // Not edmund's patches/: Talos upgrades go through talosctl, not a merge.
   kubernetes: {
     managerFilePatterns: [
       "deployment/kubernetes/kustomize/**/*.yml",
       "deployment/kubernetes/kustomize/**/*.yaml",
-      "deployment/talos/edmund/apps/**/*.yaml",
     ],
   },
   quadlet: {
