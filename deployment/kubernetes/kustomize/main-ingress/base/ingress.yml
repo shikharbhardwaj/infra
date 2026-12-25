@@ -57,36 +57,6 @@ spec:
             name: vaultwarden
             port: 
               number: 80
-  - host: "mlflow.{{ host }}"
-    http:
-      paths:
-      - pathType: Prefix
-        path: "/"
-        backend:
-          service:
-            name: mlflow
-            port: 
-              number: 5000
-  - host: "minio.{{ host }}"
-    http:
-      paths:
-      - pathType: Prefix
-        path: "/"
-        backend:
-          service:
-            name: minio
-            port: 
-              number: 9090
-  - host: "minio-api.{{ host }}"
-    http:
-      paths:
-      - pathType: Prefix
-        path: "/"
-        backend:
-          service:
-            name: minio
-            port: 
-              number: 9000
   - host: "sabnzbd.{{ host }}"
     http:
       paths:
