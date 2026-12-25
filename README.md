@@ -127,7 +127,6 @@ TODO: Move all these to ArgoCD.
 | [nocodb](/deployment/kubernetes/helm-values/nocodb) | ✅ | ✅ |
 | [zero2prod](/deployment/kubernetes/helm-values/zero2prod) | ✅ | ✅ |
 | [argo-cd](/deployment/kubernetes/helm-values/argo-cd) | ✅ | ❌ |
-| [coder](/deployment/kubernetes/helm-values/coder) | ✅ | ❌ |
 | [democratic-csi](/deployment/kubernetes/helm-values/democratic-csi) | ✅ | ❌ |
 | [label-studio](/deployment/kubernetes/helm-values/label-studio) | ✅ | ❌ |
 | [nextcloud](/deployment/kubernetes/helm-values/nextcloud) | ✅ | ❌ |
