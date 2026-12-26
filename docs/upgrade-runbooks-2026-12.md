@@ -1,8 +1,9 @@
 # Upgrade runbooks, December 2026
 
-These were done on 2026-12-25: cert-manager 1.21.4, snapshot-controller 8.7.1,
-Omada 6.3 and the single control plane. The other steps are plans. The live state
-was read on the same day.
+Done on 2026-12-25 and 26: the single control plane, cert-manager 1.21.4,
+snapshot-controller 8.7.1, the removal of sealed-secrets, CloudNativePG 1.30.2 with
+the Barman plugin, Omada 6.3, and Proxmox 9.3 on arete and thor. Still open: CNPG
+1.31, Immich 4, cert-manager 1.22, Omada 6.4, and the Proxmox 7.0 kernel.
 Read the upstream page again before each step, because patch versions move.
 **[unverified]** marks a claim that was not confirmed against this setup.
 
@@ -13,13 +14,14 @@ Read the upstream page again before each step, because patch versions move.
 | 0 | Make the tenzing control plane stable (done) | - | - |
 | 1 | Back up (each section lists its items) | None | 0 |
 | 2 | cert-manager 1.18.0 -> 1.21.4 (done) | None for served certs | 0 |
-| 3 | snapshot-controller (done), remove sealed-secrets | None for running apps | 0 |
+| 3 | snapshot-controller, remove sealed-secrets (done) | None for running apps | 0 |
 | 4 | CloudNativePG 1.22.2 -> 1.30.2 (done) | Each database restarts once | 0, 1 |
 | 5 | Barman Cloud Plugin (done), then CNPG 1.31.0 | One more restart | 2, 4 |
 | 6 | Immich: VectorChord, then 4.0.1 | About 30 min **[unverified]** | 5 |
 | 7 | Omada 6.4 (6.3 done) | Management only | - |
-| 8 | Proxmox 9 on arete | arete guests + noble-01's pods | 0, backups |
-| 9 | Proxmox 9 on thor | All of tenzing, all DEL storage | 8 is stable |
+| 8 | Proxmox 9 on arete, then thor (done) | - | - |
+| 9 | Kernel 7.0 on arete | arete guests + noble-01's pods | 8 is stable |
+| 10 | Kernel 7.0 on thor | All of tenzing, all DEL storage | 9, a person at thor |
 
 cert-manager stops at 1.21.4 for the first pass: it is the last release before
 the stricter 1.22 webhook, and it is the rollback floor that upstream names for
@@ -41,7 +43,8 @@ the checksums. Work on one item at a time.
 
 ## 1. CloudNativePG 1.22.2 -> 1.31.0
 
-Helm release `cloudnative-pg` in namespace `cloudnative-pg` (chart 0.20.2).
+Helm release `cloudnative-pg` in namespace `cloudnative-pg`. It runs 1.30.2 (chart
+0.29.2); only step C is open.
 
 **Path: 1.22.2 -> 1.30.2 (chart 0.29.2) -> 1.31.0 (chart 0.30.0).** Do not go
 directly to 1.31. Release 1.31 removes the HTTP fallback for the instance status
@@ -50,15 +53,12 @@ says that most versions are directly upgradable, but recommends each version in
 order. The jump to 1.30 is a choice: one database restart, not eight. Read the
 notes for every minor between.
 1.30 supports Kubernetes 1.34-1.36 and 1.31 supports 1.35-1.37. tenzing runs
-1.36; the current 1.22 supports only up to 1.28.
+1.36.
 
 What applies here:
 
-- **In-tree `barmanObjectStore` still works in 1.31. It is removed in 1.32**
-  (planned for about March 2027). The comments in `postgres-clusters/`
-  that say 1.31 are out of date. After 1.32 the operator
-  stops managing a cluster that still uses it. Do not go to 1.32 before the
-  plugin migration. Affected: `immich`, `nextcloud-prod`, `liftbook-staging`.
+- **The in-tree `barmanObjectStore` is removed in 1.32** (planned for about March
+  2027). No cluster here uses it any more: all five use the plugin.
 - The plugin needs CNPG **1.30 or newer** and cert-manager. This is why it sits
   between the two operator steps.
 - Every cluster has one instance, so each operator step restarts every database.
@@ -73,7 +73,7 @@ What applies here:
   Both target charts render correctly with our `values.yml`.
 - PostgreSQL 16, 17 and 18 are all supported by 1.31 (15-19).
 
-Backup. `linkwarden` and `paperless` have no scheduled backup. Dump all clusters:
+Backup. All five clusters have a daily plugin backup to B2. Dump them too:
 
 ```bash
 set -o pipefail; umask 077
@@ -152,10 +152,10 @@ end: `cmctl renew tenzing-dev-cert -n dev`.
 Interruption: none for traffic; Traefik serves the existing secrets.
 Rollback: apply the previous manifest. From 1.22, go back to 1.21.4 or later only.
 
-## 3. Remove sealed-secrets 0.27.1
+## 3. Remove sealed-secrets 0.27.1 (done 2026-12-25)
 
 No SealedSecret exists: tailscale-operator was the only user. Back up the sealing
-keys, because the old sealed values in the git history need them. Then uninstall:
+keys, because the old sealed values in the git history need them. This was run:
 
 ```bash
 umask 077; B=~/upgrade-backups; mkdir -p "$B"
@@ -200,6 +200,7 @@ Other changes that apply here:
 - The homepage widget uses the Immich API **[v4 support unverified]**.
 - PostgreSQL 19 is optional. Skip it. The upstream `-upgrade` image is for
   Docker Compose, and does not apply to a CNPG cluster.
+- The `immich` database volume is 20Gi, but `cluster.yml` says 8Gi. Correct the file.
 - `valkey.master.persistence.enabled` in the Application is no longer a chart key.
 
 Step A, VectorChord (the image includes Barman 3.19.1, so the order with the
@@ -250,131 +251,57 @@ Before 6.4:
 - 6.4 uses port 8044 for device firmware updates.
 - Remove the VM snapshot `pre_omada63` when 6.3 has worked for some days.
 
-## 7. Proxmox 8.4 -> 9 on arete and thor
+## 7. Proxmox 8.4 -> 9.3 on arete and thor (done 2026-12-26)
 
-8.4.21 is new enough to start. Proxmox 8 support ended in August 2026. The AMS
-cluster already runs 9.2. A mixed cluster is supported during the upgrade.
+Both nodes run 9.3.1, **but still on the pinned 6.8.12-43 kernel**, which gets no
+more updates. The package upgrade took 7 minutes on arete and 4 on thor. The DEL
+apps were off for 12 minutes. The full plan with the `pve8to9` findings is in the
+git history of this file.
 
-### `pve8to9 --full`, 2026-12-25
+Both nodes have a safety net for a restart without a person there: the pinned
+kernel, fixed network names and `netguard`. See
+[deployment/proxmox/netguard](/deployment/proxmox/netguard/README.md).
 
-| Node | Result | Finding | Action |
-|---|---|---|---|
-| arete | **FAIL** | `tailscale.list` uses `bullseye`, the rest `bookworm` | Change it to the same suite |
-| thor | **FAIL** | `systemd-boot` meta-package is installed | `apt remove systemd-boot`. The node boots with GRUB (no `proxmox-boot-tool`) |
-| thor | WARN | DKMS module `ryzen_smu/0.1.5` | Remove it before the upgrade; it can fail to build on the new kernel |
-| both | WARN | Removable GRUB bootloader is not updated | Run the two GRUB commands below |
-| both | WARN | No CPU microcode package | Add `non-free-firmware`; install `intel-microcode` (arete), `amd64-microcode` (thor) |
-| both | WARN | `pbs-test-server` is not active | Move the backup jobs to a new target, then `pvesm remove pbs-test-server` |
-| arete | WARN | Template VM 901 uses the missing storage `vmstore` | Remove VM 901 if it is not wanted |
-| both | WARN | Running guests; `tailscale` update waiting | Stop guests; install the update |
-| both | NOTICE | LVM autoactivation | Optional for local LVM |
+### What to remember
 
-arete also has unused Ceph 17.2 packages and a `ceph-quincy` repository. Remove
-them. `pve8to9` found no Ceph configuration.
+- **A corosync update stops `corosync-qdevice`, and nothing starts it again.** The
+  cluster then has 2 votes. After each update, on each node:
+  `systemctl start corosync-qdevice; pvecm status` (3 votes).
+- **Stop the storage last.** If VM 100 stops while tenzing runs, the iSCSI volumes
+  get ext4 errors. For work on thor: shut down CT 104 (arete, it mounts the NAS)
+  and VM 103, wait for `stopped`, and then shut down VM 100. Pods on noble-01 use
+  the NAS too, so drain it, or shut down VM 108 first.
+- VM 100 starts first and VM 103 follows after 150 seconds (`startup` order).
+- To drain noble-01, move its CNPG databases first: their PDB blocks the drain.
+- VM 101 (orion) is the GitHub runner. While arete is off, CD does not run.
 
-### Risks
+### Next: the 7.0 kernel
 
-- **thor supplies all DEL storage.** VM 100 (TrueNAS) backs almost every tenzing
-  volume, and VM 103 is the only k3s server. A thor restart is a full tenzing outage.
-- **HBA passthrough.** VM 100 owns an LSI SAS2008 at `0000:26:00`. Upstream
-  reports that some passthrough VMs do not start on kernel 6.14 and later. The
-  fix is to boot and pin an older kernel. If the PCI address changes, the VM does
-  not start; compare `lspci -nn` before and after.
-- **TrueNAS apps.** On 2026-12-17 the Apps service on this NAS failed at boot
-  because there was no default route. Check it after each start.
-- **arete's NIC (I219, `e1000e`).** Kernel 6.8.12-43 caused hardware hangs that
-  only a power cycle repaired. The workaround (TSO/GSO/GRO off, EEE off) is now
-  in `/etc/network/interfaces` as `post-up` lines, and this boot has 0 hangs in
-  7 days. The lines name `eno1`: **if the kernel renames the NIC, both the bridge
-  and the workaround fail.** homi has the same NIC family on kernel 7.0 with no
-  hangs. If it returns, pin the previous kernel or try `pcie_aspm=off`.
-- **thor's bond** uses `enp34s0` (r8169) and `enp37s0d1` (mlx4). A rename breaks
-  it too. The `pve-network-interface-pinning` tool ships with PVE 9.
-- **Somebody must be at the machine**, with a screen and keyboard. The upgrade
-  must not run through the GUI console.
-- **A working backup target is necessary first.** thor's root does not have
-  enough free space for its guests.
-- jellyfin's thin volume is 98 % full. Free space before a backup snapshot.
-
-### Steps for each node, arete first
-
-Leave at least a week between the nodes. The QDevice keeps quorum while one node
-is off: check `pvecm status` (3 votes) first, and never stop both.
+`7.0.14-36-pve` is installed on both. Start it once, so that the next restart
+returns to 6.8 by itself:
 
 ```bash
-# Preparation. Safe on Proxmox 8, does not restart guests.
-tar czf /root/pre-pve9-$(hostname).tgz /etc /var/lib/pve-cluster   # then copy it off the node
-ip -br link > /root/nics-before; lspci -nn > /root/pci-before; pveversion -v > /root/pkgs-before
-sed -i 's/bullseye/bookworm/' /etc/apt/sources.list.d/tailscale.list      # arete
-apt remove systemd-boot && dkms remove ryzen_smu/0.1.5 --all              # thor
-# Microcode: add non-free-firmware to the Debian lines in sources.list first.
-apt update && apt install intel-microcode     # arete; amd64-microcode on thor
-echo 'grub-efi-amd64 grub2/force_efi_extra_removable boolean true' | debconf-set-selections -v -u
-apt update && apt dist-upgrade && apt install --reinstall grub-efi-amd64
-pve8to9 --full        # must show 0 failures
+proxmox-boot-tool kernel pin 7.0.14-36-pve --next-boot
 ```
 
-Back up every guest and test one restore. For thor, stop the consumers before the
-storage:
+- **arete** first. The risk is its I219 card (`e1000e`), which hung on 6.8 without
+  the workaround in `/etc/network/interfaces`. homi has the same card family on
+  7.0 without hangs. Check `journalctl -k -b | grep -c 'Hardware Unit Hang'`.
+- **thor** only with a person at the machine. VM 100 owns an LSI SAS2008 at
+  `0000:26:00`, and upstream reports passthrough VMs that do not start on kernel
+  6.14 and later. netguard does not help there, because the LAN still works.
+  Compare `lspci -nn` before and after, and check that both pools are `ONLINE`.
 
-1. `sudo systemctl stop k3s-agent` on noble-01, then `sudo systemctl stop k3s` on
-   noble-03. The containers continue to run. Shut down VMs 103 (thor) and 108
-   (arete) to stop them. Stop jellyfin (CT 104, arete); it mounts the NAS.
-2. When `qm status` shows both VMs as `stopped`, shut down VM 100 last. Set
-   `onboot 0` on VMs 100 and 103, to test passthrough by hand.
+When the new kernel is good, pin it permanently and change `SAFE` in `netguard`.
 
-For arete, drain noble-01 first. The API stays up on noble-03:
+### Still open
 
-```bash
-kubectl drain tenzing-noble-01 --ignore-daemonsets --delete-emptydir-data --timeout=10m
-```
-
-A CNPG database on noble-01 blocks the drain, because its PDB allows no
-disruption. Check with `kubectl get pods -n cloudnative-pg -o wide`. Then shut
-down CT 104 and VMs 101, 106 and 108. VM 101 (orion) is the GitHub runner, so CD
-does not run. The Omada controller stops too. After the upgrade, start the guests
-and run `kubectl uncordon tenzing-noble-01`.
-
-```bash
-# In tmux, on the node.
-systemctl disable --now systemd-journald-audit.socket
-sed -i 's/bookworm/trixie/g' /etc/apt/sources.list /etc/apt/sources.list.d/tailscale.list
-rm /etc/apt/sources.list.d/ceph.list /etc/apt/sources.list.d/pve-enterprise.list   # no subscription, no Ceph
-sed -i '/download.proxmox.com/d' /etc/apt/sources.list
-cat > /etc/apt/sources.list.d/proxmox.sources <<'EOF'
-Types: deb
-URIs: http://download.proxmox.com/debian/pve
-Suites: trixie
-Components: pve-no-subscription
-Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
-EOF
-apt update && apt policy    # only trixie, no errors
-apt dist-upgrade            # stop if it wants to remove proxmox-ve
-pve8to9 --full
-```
-
-Check that the keyring file in `Signed-By` exists before `apt update`. Keep your
-own `/etc/default/grub` (arete has `intel_iommu=on`). Restart at the machine.
-
-After the restart, before you start guests:
-
-```bash
-ip -br link | diff /root/nics-before - ; lspci -nn | diff /root/pci-before -
-pvecm status; systemctl is-active corosync-qdevice tailscaled prometheus-node-exporter
-ethtool -k eno1 | grep -E 'segmentation|generic-receive'; journalctl -k -b | grep -c 'Hardware Unit Hang'   # arete
-```
-
-On thor, start VM 100, and check that both pools are `ONLINE` and that Apps is
-`RUNNING`. Then start VM 103, and wait until `kubectl get --raw /readyz`
-returns `ok`. Then start VM 108 and CT 104 on arete, and set `onboot 1` again on
-VMs 100 and 103. If the node reports `Manual repair required` for the thin pool, the upstream fix is
-`lvconvert --repair pve/data`.
-
-Interruption: 1-2 hours for each node **[estimate]**.
-Rollback: there is no in-place downgrade. A bad kernel: boot the old one from the
-GRUB menu, then `proxmox-boot-tool kernel pin <version>`. A failed upgrade:
-reinstall Proxmox 8, and restore `/etc` and the guests. The TrueNAS data disks are
-on the HBA, and are not touched.
+- thor's onboard port `enp34s0` has no link, so its bond has no backup.
+- After some quiet days, delete the VM images in
+  `/var/lib/vz/dump/thor-rescue/` on arete (52 GB).
+- `pbs-test-server` is disabled, not removed. VM 901 on arete uses the missing
+  storage `vmstore`.
+- arete's NVMe has 9 media errors. Replace it if the number rises.
 
 ## Sources
 
