@@ -1,0 +1,225 @@
+---
+# The local RAG endpoint on saras: llama-swap in front of llama.cpp's
+# llama-server, in VM `llm`, which owns the RTX 3060 by passthrough. See
+# deployment/llm/saras/README.md. The NVIDIA driver (580-server, no DKMS) was
+# installed by hand when the VM was created and is not managed here.
+- name: Configure the LLM inference host
+  hosts: llm_hosts
+  become: true
+
+  vars_files:
+    - ../deployment/llm/saras/models.yml
+
+  vars:
+    llama_cpp_build: b13468
+    llama_cpp_sha256: c09ce103b527ce6692c755b1bb18e17556d17de6c0bed94c7421fb743fff3c4d
+    llama_cpp_cudart_sha256: a948f26ea9c8696c548778de76bd15af3680e74b0de7e2a71484aa1fe0c70531
+    llama_swap_version: "286"
+    llama_swap_sha256: b92b461f4b2603f894e916acddfb6199b47a742407bcfde4354c130b0c237d1a
+    llm_models_dir: /var/lib/llm/models
+    llama_cpp_release_url: "https://github.com/ggml-org/llama.cpp/releases/download/{{ llama_cpp_build }}"
+
+  tasks:
+    - name: Install python3-debian, which deb822_repository needs
+      ansible.builtin.apt:
+        name: python3-debian
+        state: present
+        update_cache: true
+
+    - name: Add the Tailscale apt repository
+      ansible.builtin.deb822_repository:
+        name: tailscale
+        types: deb
+        uris: https://pkgs.tailscale.com/stable/ubuntu
+        suites: noble
+        components: main
+        signed_by: https://pkgs.tailscale.com/stable/ubuntu/noble.noarmor.gpg
+
+    - name: Install Tailscale, node_exporter, ufw and the llama.cpp runtime
+      ansible.builtin.apt:
+        name:
+          - tailscale
+          - libgomp1
+          - prometheus-node-exporter
+          - ufw
+        state: present
+        update_cache: true
+
+    # The endpoint and the metrics are for the tailnet only. SSH stays open on
+    # the LAN, so ansible still works before `tailscale up` (a manual step).
+    - name: Allow SSH from anywhere
+      community.general.ufw:
+        rule: allow
+        port: "22"
+        proto: tcp
+
+    - name: Allow all traffic on the tailnet interface
+      community.general.ufw:
+        rule: allow
+        direction: in
+        interface: tailscale0
+
+    - name: Deny other incoming traffic and enable ufw
+      community.general.ufw:
+        state: enabled
+        policy: deny
+        direction: incoming
+
+    - name: Create the llm service user
+      ansible.builtin.user:
+        name: llm
+        system: true
+        home: /var/lib/llm
+        shell: /usr/sbin/nologin
+        groups: video,render
+        append: true
+
+    - name: Create the model and download directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: llm
+        group: llm
+        mode: "0755"
+      loop:
+        - "{{ llm_models_dir }}"
+        - /var/cache/llm
+
+    - name: Download llama.cpp and its CUDA runtime
+      ansible.builtin.get_url:
+        url: "{{ llama_cpp_release_url }}/{{ item.file }}"
+        dest: "/var/cache/llm/{{ item.file }}"
+        checksum: "sha256:{{ item.sha256 }}"
+        mode: "0644"
+      loop:
+        - file: "llama-{{ llama_cpp_build }}-bin-ubuntu-cuda-12.8-x64.tar.gz"
+          sha256: "{{ llama_cpp_sha256 }}"
+        - file: "cudart-llama-{{ llama_cpp_build }}-bin-ubuntu-cuda-12.8-x64.tar.gz"
+          sha256: "{{ llama_cpp_cudart_sha256 }}"
+
+    - name: Create the llama.cpp build directory
+      ansible.builtin.file:
+        path: "/opt/llama.cpp/{{ llama_cpp_build }}"
+        state: directory
+        mode: "0755"
+
+    # Both archives unpack into one directory, so llama-server finds the CUDA
+    # runtime next to its own libraries.
+    - name: Unpack llama.cpp and its CUDA runtime
+      ansible.builtin.unarchive:
+        src: "/var/cache/llm/{{ item.file }}"
+        dest: "/opt/llama.cpp/{{ llama_cpp_build }}"
+        remote_src: true
+        extra_opts: [--strip-components=1]
+        creates: "/opt/llama.cpp/{{ llama_cpp_build }}/{{ item.creates }}"
+      loop:
+        - file: "llama-{{ llama_cpp_build }}-bin-ubuntu-cuda-12.8-x64.tar.gz"
+          creates: llama-server
+        - file: "cudart-llama-{{ llama_cpp_build }}-bin-ubuntu-cuda-12.8-x64.tar.gz"
+          creates: libcudart.so.12
+
+    - name: Point /opt/llama.cpp/current at the pinned build
+      ansible.builtin.file:
+        src: "/opt/llama.cpp/{{ llama_cpp_build }}"
+        dest: /opt/llama.cpp/current
+        state: link
+      notify: Restart llama-swap
+
+    - name: Download llama-swap
+      ansible.builtin.get_url:
+        url: "https://github.com/mostlygeek/llama-swap/releases/download/v{{ llama_swap_version }}/llama-swap_{{ llama_swap_version }}_linux_amd64.tar.gz"
+        dest: "/var/cache/llm/llama-swap_{{ llama_swap_version }}_linux_amd64.tar.gz"
+        checksum: "sha256:{{ llama_swap_sha256 }}"
+        mode: "0644"
+
+    - name: Create the llama-swap version directory
+      ansible.builtin.file:
+        path: "/opt/llama-swap/{{ llama_swap_version }}"
+        state: directory
+        mode: "0755"
+
+    - name: Unpack llama-swap
+      ansible.builtin.unarchive:
+        src: "/var/cache/llm/llama-swap_{{ llama_swap_version }}_linux_amd64.tar.gz"
+        dest: "/opt/llama-swap/{{ llama_swap_version }}"
+        remote_src: true
+        creates: "/opt/llama-swap/{{ llama_swap_version }}/llama-swap"
+
+    - name: Link the llama-swap binary
+      ansible.builtin.file:
+        src: "/opt/llama-swap/{{ llama_swap_version }}/llama-swap"
+        dest: /usr/local/bin/llama-swap
+        state: link
+      notify: Restart llama-swap
+
+    # Hugging Face serves each file at a fixed commit, and get_url checks the
+    # LFS sha256, so a changed or tampered file fails the run.
+    - name: Download the models
+      ansible.builtin.get_url:
+        url: "https://huggingface.co/{{ item.repo }}/resolve/{{ item.revision }}/{{ item.file }}"
+        dest: "{{ llm_models_dir }}/{{ item.file }}"
+        checksum: "sha256:{{ item.sha256 }}"
+        owner: llm
+        group: llm
+        mode: "0644"
+        timeout: 60
+      loop: "{{ llm_models }}"
+      loop_control:
+        label: "{{ item.file }}"
+      # llama-server keeps the old file open, so a new revision needs a restart.
+      notify: Restart llama-swap
+
+    - name: Create the llama-swap config directory
+      ansible.builtin.file:
+        path: /etc/llama-swap
+        state: directory
+        mode: "0755"
+
+    - name: Install the llama-swap config
+      ansible.builtin.copy:
+        src: ../deployment/llm/saras/llama-swap.yaml
+        dest: /etc/llama-swap/config.yaml
+        mode: "0644"
+      notify: Restart llama-swap
+
+    - name: Install the llama-swap unit
+      ansible.builtin.copy:
+        src: ../deployment/llm/saras/llama-swap.service
+        dest: /etc/systemd/system/llama-swap.service
+        mode: "0644"
+      notify: Restart llama-swap
+
+    - name: Install the GPU metrics script and units
+      ansible.builtin.copy:
+        src: "../deployment/llm/saras/{{ item.src }}"
+        dest: "{{ item.dest }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - src: nvidia-smi-textfile
+          dest: /usr/local/bin/nvidia-smi-textfile
+          mode: "0755"
+        - src: nvidia-smi-textfile.service
+          dest: /etc/systemd/system/nvidia-smi-textfile.service
+          mode: "0644"
+        - src: nvidia-smi-textfile.timer
+          dest: /etc/systemd/system/nvidia-smi-textfile.timer
+          mode: "0644"
+
+    - name: Enable the services
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+        daemon_reload: true
+      loop:
+        - nvidia-persistenced
+        - prometheus-node-exporter
+        - nvidia-smi-textfile.timer
+        - llama-swap
+
+  handlers:
+    - name: Restart llama-swap
+      ansible.builtin.systemd:
+        name: llama-swap
+        state: restarted
+        daemon_reload: true

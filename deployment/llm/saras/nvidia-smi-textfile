@@ -1,0 +1,41 @@
+#!/bin/sh
+# GPU power, P-state and memory for node_exporter's textfile collector.
+# nvidia_gpu_up is 0 when nvidia-smi fails (for example, the driver modules
+# do not match a new kernel), so a lost driver shows as a value, not a gap.
+set -u
+dir=/var/lib/prometheus/node-exporter
+tmp=$(mktemp "$dir/.nvidia.XXXXXX") || exit 1
+trap 'rm -f "$tmp"' EXIT
+if out=$(nvidia-smi --query-gpu=index,power.draw,pstate,memory.used,memory.total,temperature.gpu,utilization.gpu \
+    --format=csv,noheader,nounits 2>/dev/null); then up=1; else up=0; out=""; fi
+printf '%s\n' "$out" | awk -F', *' -v up="$up" '
+  function m(name, v, scale) { if (v ~ /^[0-9.]+$/) print name l, v * scale }
+  BEGIN {
+    print "# HELP nvidia_gpu_up 1 if nvidia-smi answered."
+    print "# TYPE nvidia_gpu_up gauge"
+    print "nvidia_gpu_up", up
+    print "# HELP nvidia_gpu_power_watts GPU board power."
+    print "# TYPE nvidia_gpu_power_watts gauge"
+    print "# HELP nvidia_gpu_pstate GPU performance state (0 = P0, highest)."
+    print "# TYPE nvidia_gpu_pstate gauge"
+    print "# HELP nvidia_gpu_memory_used_bytes GPU memory in use."
+    print "# TYPE nvidia_gpu_memory_used_bytes gauge"
+    print "# HELP nvidia_gpu_memory_total_bytes GPU memory size."
+    print "# TYPE nvidia_gpu_memory_total_bytes gauge"
+    print "# HELP nvidia_gpu_temperature_celsius GPU core temperature."
+    print "# TYPE nvidia_gpu_temperature_celsius gauge"
+    print "# HELP nvidia_gpu_utilization_ratio GPU busy time."
+    print "# TYPE nvidia_gpu_utilization_ratio gauge"
+  }
+  NF >= 7 {
+    # nvidia-smi prints [N/A] for a value it cannot read; m() skips it.
+    l = "{gpu=\"" $1 "\"}"; p = $3; sub("^P", "", p)
+    m("nvidia_gpu_power_watts", $2, 1)
+    m("nvidia_gpu_pstate", p, 1)
+    m("nvidia_gpu_memory_used_bytes", $4, 1048576)
+    m("nvidia_gpu_memory_total_bytes", $5, 1048576)
+    m("nvidia_gpu_temperature_celsius", $6, 1)
+    m("nvidia_gpu_utilization_ratio", $7, 0.01)
+  }' > "$tmp"
+chmod 0644 "$tmp"
+mv "$tmp" "$dir/nvidia.prom"

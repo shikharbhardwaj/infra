@@ -1,0 +1,24 @@
+[Unit]
+Description=llama-swap (llama.cpp model server)
+Wants=network-online.target nvidia-persistenced.service
+After=network-online.target nvidia-persistenced.service
+
+[Service]
+User=llm
+Group=llm
+ExecStart=/usr/local/bin/llama-swap --config /etc/llama-swap/config.yaml --listen :8080 --watch-config
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/var/lib/llm/models
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
