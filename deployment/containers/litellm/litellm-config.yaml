@@ -7,6 +7,22 @@
 # which documents fed it, so it cannot enforce that rule itself. See
 # deployment/mac/obsidian/plugin-settings.md.
 model_list:
+  # The vault RAG models on the llm VM (saras), tailnet only. See
+  # deployment/llm/saras/README.md.
+  - model_name: local-saras
+    litellm_params:
+      model: openai/chat
+      api_base: http://{{ llm_tailscale_ip }}:8080/v1
+      api_key: "not-needed"
+
+  - model_name: local-saras-embed
+    litellm_params:
+      model: openai/embed
+      api_base: http://{{ llm_tailscale_ip }}:8080/v1
+      api_key: "not-needed"
+    model_info:
+      mode: embedding
+
   - model_name: local-mac
     litellm_params:
       model: openai/qwen/qwen3.6-27b
@@ -19,18 +35,22 @@ model_list:
       api_key: os.environ/OPENROUTER_API_KEY
 
   # TODO(luna): add a vLLM entry here once the gaming PC is set up as a
-  # tracked host, then fill out router_settings.fallbacks below:
+  # tracked host, and add it to router_settings.fallbacks below:
   #   - model_name: luna-fast
   #     litellm_params:
   #       model: openai/qwen3-14b
   #       api_base: http://<luna's tailnet ip>:11436/v1
   #       api_key: "not-needed"
 
-# Deliberately no router_settings.fallbacks from local-mac to
-# openrouter-frontier: vault-grounded chat is pinned to local-mac precisely
-# because it may carry RAG-injected private context, and a silent failover
-# to the cloud on failure would defeat that guarantee. If local-mac is
-# down, the request should fail loudly, not leak.
+# Fallbacks only go from one local model to another. Never add
+# openrouter-frontier to them: vault-grounded chat may carry RAG-injected
+# private context, and a silent failover to the cloud would defeat that
+# guarantee. If no local model answers, the request should fail loudly, not
+# leak. local-saras-embed has no fallback: another embedding model gives
+# vectors that do not match the vault index.
+router_settings:
+  fallbacks:
+    - local-saras: [local-mac]
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
