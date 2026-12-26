@@ -1,0 +1,21 @@
+#!/bin/bash
+# Runs once, some minutes after boot. Keeps a remote host reachable after an upgrade.
+# 1. LAN works: do nothing.
+# 2. bond0 has no link: put the first physical NIC with a link into the bond (or the bridge).
+# 3. Still no LAN and this is not the safe kernel: reboot once into the default (safe) kernel.
+SAFE=6.8.12-43-pve; PEERS="GATEWAY_IP OTHER_NODE_IP"; BR=vmbr0; S=/var/lib/netguard; DRY=$1
+mkdir -p $S; log(){ logger -t netguard "$*"; echo "$*"; }
+lan(){ local i p; for i in 1 2 3 4; do for p in $PEERS; do ping -c1 -W2 -q $p >/dev/null 2>&1 && return 0; done; sleep 5; done; return 1; }
+do_(){ [ "$DRY" = --dry-run ] && log "would run: $*" || "$@"; }
+if [ "$DRY" != --dry-run ] && lan; then log "LAN ok on $(uname -r)"; rm -f $S/rebooted; exit 0; fi
+log "LAN check failed or dry run, kernel $(uname -r)"
+BOND=bond0; has=0; [ "$(cat /sys/class/net/$BOND/carrier 2>/dev/null)" = 1 ] && [ -e /sys/class/net/$BR/brif/$BOND ] && has=1; [ -n "$FORCE" ] && has=0
+if [ $has = 0 ]; then
+  for d in /sys/class/net/*/device; do n=$(basename $(dirname $d)); [ "$(cat /sys/class/net/$n/type)" = 1 ] || continue
+    do_ ip link set $n up; sleep 4; [ "$(cat /sys/class/net/$n/carrier 2>/dev/null)" = 1 ] || continue
+    if [ -e /sys/class/net/$BOND ]; then log "attaching $n to $BOND"; do_ ip link set $n down; do_ ip link set $n master $BOND; do_ ip link set $n up; do_ ip link set $BOND up; do_ ip link set $BOND master $BR
+    else log "attaching $n to $BR"; do_ ip link set $n master $BR; fi; break; done
+  [ "$DRY" = --dry-run ] || { sleep 10; lan && { log "LAN repaired"; exit 0; }; }
+fi
+if [ "$(uname -r)" != $SAFE ] && [ ! -e $S/rebooted ]; then log "no LAN on $(uname -r), going back to $SAFE"; [ "$DRY" = --dry-run ] || { touch $S/rebooted; sync; systemctl reboot; }
+else log "no LAN, but no reboot (safe kernel or already tried)"; fi

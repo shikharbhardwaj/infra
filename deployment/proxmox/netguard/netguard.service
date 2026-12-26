@@ -1,0 +1,7 @@
+[Unit]
+Description=Keep the LAN reachable after a boot
+After=networking.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/netguard
