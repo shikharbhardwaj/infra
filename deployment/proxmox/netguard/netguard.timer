@@ -1,0 +1,9 @@
+[Unit]
+Description=Run netguard once after boot
+
+[Timer]
+OnBootSec=4min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
