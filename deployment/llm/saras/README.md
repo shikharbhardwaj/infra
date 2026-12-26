@@ -1,0 +1,67 @@
+# llm (saras): the local RAG endpoint
+
+VM 220 `llm` on saras (Ubuntu 24.04) owns the RTX 3060 (12 GB) by PCIe
+passthrough and serves the Obsidian vault chat and embeddings through
+[llama-swap](https://github.com/mostlygeek/llama-swap) in front of llama.cpp's
+`llama-server`. It listens on port 8080, reachable on the tailnet only (ufw),
+and litellm on gliese routes `local-saras` and `local-saras-embed` to it.
+
+| File | Installed as |
+| ---- | ------------ |
+| `llama-swap.yaml` | `/etc/llama-swap/config.yaml` (llama-swap reloads it on change) |
+| `llama-swap.service` | the systemd unit, as user `llm` |
+| `models.yml` | the GGUF files, pinned to a Hugging Face commit and sha256 |
+| `nvidia-smi-textfile*` | GPU power, P-state and VRAM for node_exporter, every 15 s |
+
+Apply with `make configure-llm-host` (`playbooks/configure-llm-host.yml`).
+
+## Models
+
+Both models stay loaded (`ttl: 0`, a persistent group, preloaded at start):
+
+- **chat**: Qwen3.5-9B Q6_K, 16k context, q8_0 KV cache, thinking off.
+- **embed**: Qwen3-Embedding-0.6B Q8_0, 1024 dimensions, 4 slots of 2048 tokens.
+
+Together they use about 9 GB of the 12 GB. To change a model, add it to
+`models.yml`, change `llama-swap.yaml`, and run the playbook. A new embedding
+model needs a full re-index of the vault in Copilot.
+
+## Why these models (measured 2026-12-26, llama.cpp b13468)
+
+Prefill and generation (`llama-bench`, flash attention, q8_0 KV):
+
+| Model | 4k prompt | 8k prompt | 16k prompt | Generation |
+| ----- | --------- | --------- | ---------- | ---------- |
+| Qwen3.5-9B Q6_K | 2.1 s | 4.3 s | 9.0 s | 47 tok/s |
+| MiMo-V2.6-Distill-Qwen-9B Q6_K | 2.1 s | 4.3 s | 8.9 s | 45 tok/s |
+| gemma-4-12b-it Q5_K_M | 3.3 s | 6.9 s | 14.8 s | 36 tok/s |
+
+A RAG test (six made-up notes, ~7.3k tokens, five questions with known answers
+and one that the notes cannot answer) scored 6/6 on all three. The first
+question took 3.7 s to the first token on Qwen3.5-9B (5.9 s on gemma); the
+next questions over the same notes took 0.15 s, because `--cache-reuse` keeps
+the prompt cache. Qwen3.5-9B is the fastest, uses the least VRAM, and is the
+vendor's own model (MiMo is a third-party distill of it).
+
+Embeddings (12 queries without a prefix, as Copilot sends them, against 10
+notes): both Qwen3-Embedding-0.6B and embeddinggemma-2 found the right note
+12/12, but Qwen3-Embedding separated it from the next one twice as well (mean
+margin 0.228 vs 0.107). It indexes about 33 chunks of 500 tokens per second.
+
+Models that do not fit in 12 GB (the MoE models such as Qwen4-35B-A3B and
+Inkling-2-Mini) wait for the RTX 3090 or for the coding work.
+
+## Power
+
+The VM must run whenever saras runs (start order 0). A GPU with no driver
+idles about 18 W higher, and a loaded model costs only about 5 W more than an
+empty GPU (13 W vs. 8.6 W in P8). `make configure-saras-power` applies the
+host's idle settings (ASPM, runtime PM, CPU EPP).
+
+## Not managed here
+
+- The NVIDIA driver (`nvidia-headless-no-dkms-580-server`), installed by hand
+  with the VM. The `linux-modules-nvidia-580-server-generic` meta package
+  follows kernel updates.
+- `sudo tailscale up --hostname=llm` (needs a login), and the tailnet ACL
+  that limits who can reach port 8080 and 9100.

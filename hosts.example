@@ -12,6 +12,7 @@ tenzing-noble-01
 tenzing-noble-03
 omada-controller
 jellyfin ansible_user=root
+llm ansible_user=ubuntu
 
 # Hosts running node_exporter, scraped by vmagent on tyr - see
 # playbooks/configure-node-exporter.yml and CLAUDE.md's "Hardware/sensor
@@ -22,6 +23,11 @@ arete
 thor
 saras
 tyr ansible_user=ubuntu
+
+# The local RAG endpoint (playbooks/configure-llm-host.yml). VM 220 on saras.
+# Use the LAN address until `tailscale up` has run there.
+[llm_hosts]
+llm ansible_user=ubuntu
 
 # blackbox_exporter for per-WAN ISP probes (playbooks/configure-isp-probes.yml).
 # Must sit behind the ER605. thor (also behind it) is the alert's cross-check.
