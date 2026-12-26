@@ -13,11 +13,14 @@ Settings → Copilot:
     on the LAN)
   - API key: the `obsidian-copilot` virtual key (or `litellm_master_key` from
     `deployment/containers/secrets.yml` on gliese) — copy the value, don't commit it anywhere
-  - Model name: `local-mac` for vault-grounded chat (see privacy note below); a
-    `openrouter-frontier`-backed mode can be added separately for non-vault questions.
-- **Embedding model**: leave on Copilot's local/built-in embedding option — do not point this
-  at LiteLLM or any remote endpoint. Embedding the vault via a remote API leaks its contents
-  even if the chat model itself is local.
+  - Model name: `local-saras` for vault-grounded chat (see privacy note below). litellm falls
+    back to `local-mac` if saras does not answer. A `openrouter-frontier`-backed mode can be
+    added separately for non-vault questions.
+- **Embedding model** → add a custom OpenAI-compatible embedding model, with the same base URL
+  and key as above, and the model name `local-saras-embed` (Qwen3-Embedding-0.6B, 1024
+  dimensions). Then rebuild the vault index once. Only a self-hosted, tailnet-only endpoint
+  may embed the vault: a third-party embedding API sees every note. If you change the
+  embedding model later, rebuild the index again, because old and new vectors do not match.
 - **MCP servers**: Settings → Copilot → MCP Servers → add gliese's `obsidian-sync-mcp` as a
   remote HTTP server (not a local `npx` spawn — nothing MCP-related runs on the mac itself, see
   `deployment/mac/README.md`):
@@ -40,5 +43,6 @@ Settings → Smart Connections:
 Retrieved vault chunks get injected into whatever prompt Copilot sends — LiteLLM only sees the
 final prompt text, so it cannot distinguish "innocuous question that happens to include private
 RAG context" from a genuinely innocuous one and route accordingly. **Keep the vault-chat mode
-pinned to `local-mac`.** Only switch to an OpenRouter-backed mode for chats that deliberately
-exclude vault context (e.g. general coding questions asked from within Obsidian).
+pinned to a self-hosted model (`local-saras`, or `local-mac`).** Only switch to an
+OpenRouter-backed mode for chats that deliberately exclude vault context (e.g. general coding
+questions asked from within Obsidian).
