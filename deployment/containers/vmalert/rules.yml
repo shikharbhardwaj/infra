@@ -126,6 +126,17 @@ groups:
         expr: max by (host, disk) (disk_temperature_celsius)
       - record: node:hba_temperature:celsius
         expr: max by (host) (hba_temperature_celsius)
+      # NVIDIA GPUs, from the nvidia-smi textfile script on the llm VM
+      # (deployment/llm/saras/). Keeps the `gpu` index label.
+      # 0 when nvidia-smi fails on a host that should have a GPU driver.
+      - record: node:gpu_up
+        expr: max by (host) (nvidia_gpu_up)
+      - record: node:gpu_power:watts
+        expr: max by (host, gpu) (nvidia_gpu_power_watts)
+      - record: node:gpu_utilization:ratio
+        expr: max by (host, gpu) (nvidia_gpu_utilization_ratio)
+      - record: node:gpu_memory_utilization:ratio
+        expr: max by (host, gpu) (nvidia_gpu_memory_used_bytes / nvidia_gpu_memory_total_bytes)
 
   # Home WAN status from the isp-wan probes (see vmagent/scrape.yml).
   - name: isp

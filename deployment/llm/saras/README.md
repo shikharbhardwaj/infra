@@ -55,8 +55,11 @@ Inkling-2-Mini) wait for the RTX 3090 or for the coding work.
 
 The VM must run whenever saras runs (start order 0). A GPU with no driver
 idles about 18 W higher, and a loaded model costs only about 5 W more than an
-empty GPU (13 W vs. 8.6 W in P8). `make configure-saras-power` applies the
-host's idle settings (ASPM, runtime PM, CPU EPP).
+empty GPU (13 W vs. 8.6 W in P8). Grafana alerts when the VM is down
+(`fleet-exporter-down`), when `nvidia-smi` fails, for example after a kernel
+update without matching NVIDIA modules (`fleet-gpu-driver-down`), and when the
+GPU stays above 25 W with no load (`fleet-gpu-idle-power`). `make configure-saras-power` applies the host's
+idle settings (ASPM, runtime PM, CPU EPP).
 
 ## Not managed here
 
