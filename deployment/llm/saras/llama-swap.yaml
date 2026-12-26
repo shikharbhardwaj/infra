@@ -29,12 +29,15 @@ models:
     # q8_0 KV halves the cache for 16k of context at no visible quality cost.
     # cache-reuse keeps the constant system prompt from being prefilled again.
     # Thinking is off: it adds seconds before the first token, and the
-    # answers come from the notes anyway.
+    # answers come from the notes anyway. --reasoning-budget 0 still leaked
+    # some of it into the answer (1 of 10 test prompts); the template switch
+    # closes the thinking block before the answer starts.
     cmd: >-
       ${llama-server}
       --model ${models}/Qwen3.5-9B-Q6_K.gguf
       --ctx-size 16384 --cache-type-k q8_0 --cache-type-v q8_0
-      --parallel 1 --cache-reuse 256 --jinja --reasoning-budget 0
+      --parallel 1 --cache-reuse 256 --jinja
+      --chat-template-kwargs '{"enable_thinking":false}'
     ttl: 0
 
   embed:
