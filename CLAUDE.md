@@ -285,9 +285,18 @@ Personal RAG/assistant stack over an Obsidian vault. Load-bearing pieces:
   `litellm.gliese.<parent_host>` - the single OpenAI-compatible endpoint everything else talks to.
   Its Postgres is the `litellm-db` quadlet next to it (no backup job in this repo). Model list lives in
   `litellm-config.yaml` (mounted as `/app/config.yaml` - not to be confused with the container's
-  own `config.yml` metadata for `podman_secrets`): `local-mac` (LM Studio on the mac, reached over
-  Tailscale) and `openrouter-frontier` (cloud, non-sensitive only). Image is pinned; bumping it
-  runs prisma migrations against the DB on start.
+  own `config.yml` metadata for `podman_secrets`): `local-saras` + `local-saras-embed` (the `llm`
+  VM, below), `local-mac` (LM Studio on the mac, reached over Tailscale; the fallback for
+  `local-saras`) and `openrouter-frontier` (cloud, non-sensitive only, never in a fallback). Image
+  is pinned; bumping it runs prisma migrations against the DB on start.
+- **`llm`** (VM 220 on saras, `deployment/llm/saras/`, `make configure-llm-host`) serves the
+  vault chat (Qwen3.5-9B) and embeddings (Qwen3-Embedding-0.6B) through llama-swap +
+  llama.cpp on the RTX 3060, tailnet only (ufw). Both models stay loaded, for a fast first
+  token. The VM owns the GPU by passthrough and must run whenever saras does: a GPU with no
+  driver (unbound, or on vfio-pci with its VM stopped) idles ~18 W higher. After any CUDA
+  app the GPU idles at ~13 W in P8 instead of ~8.6 W until the driver reloads. Benchmarks
+  and the model choice are in its README; scale-to-zero (host S3 + a WoL gate on homi) was
+  designed and measured, then parked.
 - **mac is model-serving only, for now.** `deployment/mac/` holds just a launch agent to keep
   LM Studio's server up, plus documented (not templated - plugin `data.json` is generated
   state) Obsidian plugin settings. No MCP servers run there.
@@ -309,15 +318,16 @@ Personal RAG/assistant stack over an Obsidian vault. Load-bearing pieces:
   its tailnet IP. Don't reintroduce that plumbing without a reason.
 - **Privacy rule is enforced client-side, not in LiteLLM.** LiteLLM's router only sees the
   final prompt, not which vault notes were injected into it as RAG context, so it can't route
-  on sensitivity itself. Obsidian Copilot's vault-chat mode is pinned to `local-mac`; only a
+  on sensitivity itself. Obsidian Copilot's vault-chat mode and its embeddings are pinned to
+  `local-saras` (chat may fall back to `local-mac`); only a
   separate, explicitly-non-vault chat mode may use `openrouter-frontier`. See
   `deployment/mac/obsidian/plugin-settings.md`.
 - **`luna` (the gaming PC, RTX 5070 Ti) is deferred** - not a tracked host yet. It's the
   intended home for a real local inference server (vLLM), still undecided whether that runs as
   a bare WSL2 systemd service or a podman quadlet (GPU passthrough into podman-in-WSL2 is a
   less-proven path than a native WSL2 CUDA process). When it lands, add a model entry to
-  `litellm`'s `litellm-config.yaml` and complete the fallback chain (`luna` -> mac -> cloud) - the spot
-  is already marked with a `TODO(luna)` comment there.
+  `litellm`'s `litellm-config.yaml` and extend the local fallback chain (`luna` -> saras -> mac,
+  never cloud) - the spot is already marked with a `TODO(luna)` comment there.
 
 ## Kubernetes storage and backups (tenzing)
 
