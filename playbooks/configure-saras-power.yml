@@ -19,8 +19,13 @@
           # policy can be set at runtime. The SAS HBA supports L0s only and
           # stays at L0.
           echo powersupersave > /sys/module/pcie_aspm/parameters/policy
-          for d in /sys/bus/pci/devices/*/power/control; do
-            echo auto > "$d" 2>/dev/null || true
+          # Runtime PM for every PCI device, except the Realtek RTL8117
+          # (RealManage/DASH, 05:00.x): a suspended function powers down its
+          # PHY, and the management port loses its link.
+          for d in /sys/bus/pci/devices/*; do
+            pm=auto
+            [ "$(cat "$d/vendor")" = 0x10ec ] && pm=on
+            echo "$pm" > "$d/power/control" 2>/dev/null || true
           done
           for h in /sys/class/scsi_host/host*/link_power_management_policy; do
             echo med_power_with_dipm > "$h" 2>/dev/null || true
