@@ -12,6 +12,10 @@ kubeconfig-tenzing:
 configure-node-exporter:
 	ansible-playbook -i hosts playbooks/configure-node-exporter.yml
 
+# saras is not in a group of its own, so this runs on saras only.
+configure-saras-power:
+	ansible-playbook -i hosts playbooks/configure-saras-power.yml
+
 configure-isp-probes:
 	ansible-playbook -i hosts playbooks/configure-isp-probes.yml
 
