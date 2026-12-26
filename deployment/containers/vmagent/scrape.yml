@@ -44,6 +44,14 @@ scrape_configs:
         labels:
           host: saras
 
+  # The llm VM on saras: node_exporter, plus GPU metrics from its textfile
+  # collector (deployment/llm/saras/nvidia-smi-textfile).
+  - job_name: llm
+    static_configs:
+      - targets: ["{{ llm_tailscale_ip }}:9100"]
+        labels:
+          host: llm
+
   # windows_exporter: OS-level metrics (CPU/disk/network).
   - job_name: gliese
     static_configs:
