@@ -22,6 +22,9 @@ configure-llm-host:
 configure-saras-power:
 	ansible-playbook -i hosts playbooks/configure-saras-power.yml
 
+configure-saras-kvm:
+	ansible-playbook -i hosts playbooks/configure-saras-kvm.yml
+
 configure-isp-probes:
 	ansible-playbook -i hosts playbooks/configure-isp-probes.yml
 
