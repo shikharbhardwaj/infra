@@ -132,6 +132,23 @@ class KvmTest(unittest.IsolatedAsyncioTestCase):
         await ws.close()
         await until(lambda: self.fake.events[-1] == ("key", 0, SHIFT))
 
+    async def test_key_pacing(self):
+        """A snapshot every 80 ms must show each press, also with fast typing."""
+        await self.connected()
+        ws, _ = await self.viewer()
+        keys = [65, 65, 66, 67, 67]
+        burst = [(d, k) for k in keys for d in (1, 0)] + [(1, SHIFT), (1, 68), (0, 68), (0, SHIFT)]
+        await ws.send_bytes(b"".join(self.key(d, k) for d, k in burst))
+        await until(lambda: len(self.fake.events) == len(burst))
+        self.assertEqual([e[1:] for e in self.fake.events], burst)
+        timed = list(zip(self.fake.times, burst))
+        presses = [t for t, (down, k) in timed if down and k != SHIFT]
+        same_key = [[t for t, (_, k) in timed if k == key] for key in {*keys, 68, SHIFT}]
+        for times in (presses, *same_key):
+            self.assertGreater(min(b - a for a, b in zip(times, times[1:])), 0.08)
+        # A A needs two intervals, all other presses need one.
+        self.assertLess(timed[-1][0] - timed[0][0], 1.1)
+
     async def test_pointer_moves_are_merged_but_clicks_are_not(self):
         await self.connected()
         ws, _ = await self.viewer()

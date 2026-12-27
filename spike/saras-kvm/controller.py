@@ -127,8 +127,9 @@ class Controller:
     already open when the host restarts.
     """
 
-    # Faster key events get lost in the controller.
-    KEY_INTERVAL = 0.06
+    # The controller passes on snapshots of the pressed keys, so a state that is
+    # shorter than this can get lost.
+    KEY_INTERVAL = 0.1
     POINTER_INTERVAL = 0.02
     SETTLE = 1.0
     RETRY_MIN, RETRY_MAX = 5, 60
@@ -347,10 +348,26 @@ class Controller:
             self._release_unheld()
 
     async def _send_input(self, writer):
+        changed = {}
+        last_press = 0
         while True:
             self.queued.clear()
             while self.queue:
                 event = self.queue.popleft()
+                if event[0] == 5:
+                    writer.write(event)
+                    await asyncio.sleep(self.POINTER_INTERVAL)
+                    continue
+                _, down, keysym = struct.unpack(">BBxxI", event)
+                modifier = keysym in MODIFIERS
+                # Only these need their own snapshot: a second change of one
+                # key, and a press or modifier that follows another press.
+                previous = changed.get(keysym, 0)
+                if down or modifier:
+                    previous = max(previous, last_press)
+                await asyncio.sleep(max(0, previous + self.KEY_INTERVAL - time.monotonic()))
                 writer.write(event)
-                await asyncio.sleep(self.KEY_INTERVAL if event[0] == 4 else self.POINTER_INTERVAL)
+                changed[keysym] = time.monotonic()
+                if down and not modifier:
+                    last_press = changed[keysym]
             await self.queued.wait()

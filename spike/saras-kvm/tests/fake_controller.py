@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import re
 import struct
+import time
 from urllib.request import parse_http_list, parse_keqv_list
 
 WIDTH, HEIGHT = 1024, 768
@@ -18,7 +19,7 @@ class FakeController:
         self.password = password
         self.logins, self.rejected, self.states = 0, 0, []
         self.armed = False
-        self.events, self.connections = [], 0
+        self.events, self.times, self.connections = [], [], 0
         self.writer = None
 
     async def start(self, wsman=0, vnc=0):
@@ -86,6 +87,7 @@ class FakeController:
                     await reader.readexactly(4 * count)
                 elif kind == 4:
                     self.events.append(("key", *struct.unpack(">BxxI", await reader.readexactly(7))))
+                    self.times.append(time.monotonic())
                 elif kind == 5:
                     self.events.append(("pointer", *struct.unpack(">BHH", await reader.readexactly(5))))
                 else:
