@@ -36,6 +36,11 @@ gliese (and saras's VM, truenas-saras) are in **AMS**; tyr is OCI
   litellm. Non-standard
   traefik ports (8080/8043/8081 for http/https/dashboard) since 80/443 are
   already taken by something else on that host.
+- **kepler** — Debian 13 VM 120 on homi, a general rootless podman quadlet
+  host deployed exactly like tyr/gliese (`make configure-container-host`, user
+  `debian`). Runs ASUS Control Center Express (`acce` + `acce-db`) for saras's
+  RTL8117; its images come from ASUS's zip, not a registry
+  (`make configure-acce`, see `deployment/containers/acce/README.md`).
 - **mac** — MacBook Pro (M4 Max). No CD, no automated install - GUI apps
   (LM Studio, Obsidian) and launch agents applied by hand via
   `deployment/mac/install.sh`. See "AI stack" below.

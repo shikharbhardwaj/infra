@@ -30,3 +30,8 @@ gliese:
   - litellm-db
   - litellm
   # - obsidian-sync-mcp # TODO: audit the mcp server before hosting it.
+
+# VM 120 on homi (playbooks/configure-container-host.yml).
+kepler:
+  - acce-db
+  - acce
