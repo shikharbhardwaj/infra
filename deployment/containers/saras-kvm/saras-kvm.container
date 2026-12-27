@@ -1,0 +1,30 @@
+[Unit]
+Description=Browser console for the built-in KVM (RTL8117) of saras
+Wants=network.target
+After=network.target
+
+[Container]
+ContainerName=saras-kvm
+Image=ghcr.io/shikharbhardwaj/saras-kvm:latest
+AutoUpdate=registry
+
+# Wake-on-LAN needs a LAN broadcast, which does not leave a rootless bridge.
+# The server listens on 127.0.0.1 only; `tailscale serve` adds HTTPS.
+Network=host
+
+ReadOnly=true
+DropCapability=all
+NoNewPrivileges=true
+
+Environment=CONTROLLER_HOST={{ rtl8117_ip }}
+Environment=WAKE_MAC={{ saras_wake_mac }}
+Environment=WAKE_BROADCAST={{ saras_wake_broadcast }}
+
+Secret=rtl8117_password,type=mount,uid=65534,mode=0400
+Secret=saras_kvm_web_password,type=mount,uid=65534,mode=0400
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

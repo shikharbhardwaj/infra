@@ -1,0 +1,3 @@
+podman_secrets:
+- rtl8117_password
+- saras_kvm_web_password
