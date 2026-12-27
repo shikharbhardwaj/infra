@@ -80,7 +80,7 @@ first when adding/removing a host, then bring this table in line with it.
 | `saras` | Proxmox VE host | AMS | Hypervisor, AMS cluster (`lab`) | truenas-saras, llm |
 | `llm` | Ubuntu VM on saras (RTX 3060 passthrough) | AMS | Local RAG model endpoint, tailnet only | llama-swap, llama.cpp |
 | `homi` | Proxmox VE host | AMS | Hypervisor, AMS cluster (`lab`) | home-assistant, kepler |
-| `kepler` | Debian VM on homi | AMS | General podman quadlet host (deployed like tyr/gliese) | acce, acce-db |
+| `kepler` | Debian VM on homi | AMS | General podman quadlet host (deployed like tyr/gliese) | - |
 
 AMS = Amsterdam, DEL = Delhi. saras + homi (`lab`) and arete + thor
 (`homelab`) are two-node Proxmox clusters sharing one QDevice on tyr as their
