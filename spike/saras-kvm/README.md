@@ -17,7 +17,9 @@ Taken from a capture of an ACCE session (firmware 0114):
   `RequestStateChange` to 3 (off) and then 2 (on) arms the VNC server.
 - Port 5900: VNC with the banner `RFB 003.00R`, no login, RGB565 and raw tiles
   that arrive without update requests. It is silent if it is not armed first.
-- Key events closer than about 60 ms get lost, so the server spaces them.
+- The controller passes on snapshots of the pressed keys. A key that goes up
+  and down again within about 60 ms can get lost, so the server spaces the
+  events. Typing is limited to about 10 characters per second.
 
 Power control is not here. It uses the HTTPS API of the controller, and the
 "soft" power cycle of that API is a hard reset. Shut down over SSH instead.
@@ -42,6 +44,11 @@ network while saras is off.
   server does not try again by itself, because more failures could lock the
   controller. A restart of the container is also one new try.
 - If keys seem stuck, select **Release all keys**.
+
+## Update
+
+A new image does not restart the service. Run `podman auto-update` on kepler
+as `debian` after GitHub has built the image.
 
 ## Test
 
