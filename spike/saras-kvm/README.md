@@ -1,0 +1,52 @@
+# saras KVM console
+
+A browser console for the RTL8117 management controller of saras (ASUS Pro WS
+X570-ACE). It replaces the remote desktop of ASUS Control Center Express
+(ACCE): screen, keyboard and mouse in the BIOS, in GRUB and in Proxmox.
+
+The controller serves only one KVM session, and its USB keyboard is dead until
+a session starts. So this server keeps one session open all the time and shares
+it between browsers. A session that is open before saras restarts gives a
+working keyboard in the BIOS.
+
+## Protocol
+
+Taken from a capture of an ACCE session (firmware 0114):
+
+- Port 623: WS-Management with a Digest login. `CIM_KVMRedirectionSAP`
+  `RequestStateChange` to 3 (off) and then 2 (on) arms the VNC server.
+- Port 5900: VNC with the banner `RFB 003.00R`, no login, RGB565 and raw tiles
+  that arrive without update requests. It is silent if it is not armed first.
+- Key events closer than about 60 ms get lost, so the server spaces them.
+
+Power control is not here. It uses the HTTPS API of the controller, and the
+"soft" power cycle of that API is a hard reset. Shut down over SSH instead.
+"Wake saras" sends a Wake-on-LAN packet, because the controller leaves the
+network while saras is off.
+
+## Set up on kepler
+
+1. Merge this to `main`, so that GitHub builds the image. Make the
+   `saras-kvm` package on ghcr.io public.
+2. Add the five `saras-kvm` values from `secrets.example.yml` to
+   `~/infra/deployment/containers/secrets.yml`.
+3. Set `kepler: [saras-kvm]` in `inventory.yml`, and merge that.
+4. Publish the page on the tailnet, one time:
+   `sudo tailscale serve --bg 8017`
+
+## Use
+
+- Select **Release KVM** before you open a remote desktop in ACCE. Otherwise
+  the two take the session from each other.
+- If the status shows "Login rejected", correct `rtl8117_password` first. The
+  server does not try again by itself, because more failures could lock the
+  controller. A restart of the container is also one new try.
+- If keys seem stuck, select **Release all keys**.
+
+## Test
+
+    uv run --no-project --python 3.13 --with-requirements requirements.txt \
+        python -m unittest tests/test_kvm.py
+
+`tests/fake_controller.py` imitates the controller. It also runs alone, on the
+ports 16623 and 15900.
