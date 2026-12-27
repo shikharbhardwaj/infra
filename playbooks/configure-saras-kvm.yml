@@ -1,0 +1,82 @@
+---
+# Host side of the RTL8117 KVM of saras (ASUS Control Center Express). The
+# BIOS needs Advanced > RTL8117 setting > KVM Display Mode = Remote
+# Multi-Display. configure-saras-power.yml keeps its USB hub awake.
+- name: Configure the RTL8117 KVM of saras
+  hosts: saras
+  become: true
+
+  tasks:
+    # The MSI interrupts of its USB controller never arrive, so Linux misses
+    # the KVM keyboard, which reconnects for every new session.
+    - name: Install the unit that switches the RTL8117 USB controller to INTx
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/rtl8117-usb-intx.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Use INTx for the USB controller of the RTL8117 KVM
+          Before=saras-power-tuning.service
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=true
+          ExecStart=/usr/local/sbin/rtl8117-usb-intx
+
+          [Install]
+          WantedBy=multi-user.target
+      register: unit
+
+    - name: Install the INTx script
+      ansible.builtin.copy:
+        dest: /usr/local/sbin/rtl8117-usb-intx
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          # msi_bus applies when a driver binds, so bind it again.
+          set -e
+          driver=/sys/bus/pci/drivers/ehci-pci
+          for d in "$driver"/0000:*; do
+            [ "$(cat "$d/vendor") $(cat "$d/device")" = "0x10ec 0x816d" ] || continue
+            [ "$(cat "$d/msi_bus")" = 1 ] || continue
+            echo 0 > "$d/msi_bus"
+            dev=$(basename "$d")
+            echo "$dev" > "$driver/unbind"
+            sleep 1
+            echo "$dev" > "$driver/bind"
+          done
+      register: script
+
+    - name: Enable and run the INTx unit
+      ansible.builtin.systemd:
+        name: rtl8117-usb-intx
+        enabled: true
+        state: "{{ 'restarted' if (script.changed or unit.changed) else 'started' }}"
+        daemon_reload: true
+
+    # The RTL8117 can keep Ctrl+Alt+Del pressed across a reset, and Linux
+    # then reboots in a loop.
+    - name: Ignore Ctrl+Alt+Del
+      ansible.builtin.systemd:
+        name: ctrl-alt-del.target
+        masked: true
+
+    - name: Create the systemd manager drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system.conf.d
+        state: directory
+        mode: "0755"
+
+    - name: Ignore a burst of Ctrl+Alt+Del too
+      ansible.builtin.copy:
+        dest: /etc/systemd/system.conf.d/ctrl-alt-del.conf
+        mode: "0644"
+        content: |
+          [Manager]
+          CtrlAltDelBurstAction=none
+      register: burst
+
+    - name: Load the systemd manager settings
+      ansible.builtin.systemd:
+        daemon_reexec: true
+      when: burst.changed
