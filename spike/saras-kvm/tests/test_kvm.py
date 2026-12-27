@@ -149,6 +149,17 @@ class KvmTest(unittest.IsolatedAsyncioTestCase):
         # A A needs two intervals, all other presses need one.
         self.assertLess(timed[-1][0] - timed[0][0], 1.1)
 
+    async def test_shifted_character_waits_for_its_own_key(self):
+        await self.connected()
+        ws, _ = await self.viewer()
+        for lower, upper in ("tT", "1!", "-_", "\\|", "'\""):
+            self.fake.events.clear()
+            self.fake.times.clear()
+            burst = [(1, ord(lower)), (0, ord(lower)), (1, SHIFT), (1, ord(upper)), (0, ord(upper)), (0, SHIFT)]
+            await ws.send_bytes(b"".join(self.key(d, k) for d, k in burst))
+            await until(lambda: len(self.fake.events) == len(burst))
+            self.assertGreater(self.fake.times[3] - self.fake.times[1], 0.08, upper)
+
     async def test_pointer_is_off_by_default_and_merges_moves(self):
         await self.connected()
         ws, _ = await self.viewer()
