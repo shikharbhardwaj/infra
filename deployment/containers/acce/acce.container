@@ -1,0 +1,53 @@
+[Unit]
+Description=ASUS Control Center Express (manages the RTL8117/DASH controller of saras)
+Requires=acce-db.service podman.socket
+After=acce-db.service podman.socket
+
+[Container]
+ContainerName=AproDaemon
+Image=localhost/acce:1.7.29.0
+
+# ACCE discovers and manages BMCs by LAN broadcast and listens on many ports
+# (HTTPS console 10632, KVM 10639, ...), so it needs the host network.
+Network=host
+WorkingDir=/apro
+Exec=./Application/apro_console/start_acce.sh
+
+Environment=MYSQL_NAME=AproDB
+Environment=MYSQL_DATABASE=DataStorage
+Environment=MYSQL_HOST=127.0.0.1
+Environment=MYSQL_PORT=10641
+Environment=ACCEHttps=10632
+Environment=ACCEConnection=10633
+Environment=ACCEAutoDeploy=10634
+Environment=ACCEManualDeploy=10635
+Environment=ACCEKVM=10639
+Environment=ACCEMYSQL=10641
+Environment=ACCEIndication=10642
+Environment=ACCEProxy=10643
+Environment=EzDeploy=10655
+
+Volume=/etc/localtime:/etc/localtime:ro
+# The MySQL user's password is derived from the machine id.
+Volume=/etc/machine-id:/etc/machine-id:ro
+Volume=/etc/machine-id:/var/lib/dbus/machine-id:ro
+# The daemon runs docker exec/inspect on AproDB; the rootless podman socket
+# speaks the Docker API.
+Volume=%t/podman/podman.sock:/var/run/docker.sock
+Volume=%h/containers/acce-db/data:/etc/mysql-docker-data
+Volume=%h/containers/acce-db/tempstore:/etc/mysql-tempstore
+Volume=%h/containers/acce/data:/APRODATA
+Volume=%h/containers/acce/data/APRO/VAR:/var/log/apro
+Volume=%h/containers/acce/data/APRO/LOG:/apro/Application/apro_console/APRO/LOG
+Volume=%h/containers/acce/data/CONFIG:/apro/Application/apro_console/config
+Volume=%h/containers/acce/data/SSH:/apro/Application/apro_console/ssl/.ssh
+Volume=%h/containers/acce/data/SSL:/apro/Application/apro_console/ssl/.ssl
+Volume=%h/containers/acce/data/upload:/apro/Application/apro_console/upload
+Volume=%h/containers/acce/data/win7patch:/apro/Application/apro_console/win7patch
+Volume=%h/containers/acce/data/WORKDIR:/WORKDIR
+
+[Service]
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

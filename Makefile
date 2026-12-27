@@ -12,6 +12,9 @@ kubeconfig-tenzing:
 configure-container-host:
 	ansible-playbook -i hosts playbooks/configure-container-host.yml
 
+configure-acce:
+	ansible-playbook -i hosts playbooks/configure-acce.yml
+
 configure-node-exporter:
 	ansible-playbook -i hosts playbooks/configure-node-exporter.yml
 

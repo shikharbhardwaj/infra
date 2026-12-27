@@ -1,0 +1,77 @@
+---
+# Loads the two ASUS Control Center Express images into the container user's
+# rootless podman. ASUS ships them only as tarballs inside its setup zip, not
+# in a registry, so the acce and acce-db quadlets use these local images. See
+# deployment/containers/acce/README.md for the first-time database setup.
+- name: Load the ASUS Control Center Express images
+  hosts: kepler
+  become: true
+
+  vars:
+    container_user: "{{ ansible_user }}"
+    acce_version: 1.7.29.0
+    acce_db_tag: 8.0.44
+    acce_zip_url: https://dlcdnets.asus.com/pub/ASUS/mb/14Utilities/ASUS_Control_Center_Express_Setup.zip
+    # ASUS replaces this zip in place with each release, so a new release
+    # fails this check: update the version, the tag and the digest together.
+    acce_zip_sha256: 1282affddb45fa827c5529b78489e7d83b26b14f8422c61070bf5fad44dc3072
+    work_dir: /var/tmp/acce-setup
+
+  tasks:
+    - name: Check which images are already loaded
+      become_user: "{{ container_user }}"
+      ansible.builtin.command: podman image exists {{ item }}
+      loop:
+        - localhost/acce:{{ acce_version }}
+        - localhost/accedb:{{ acce_db_tag }}
+      register: images
+      changed_when: false
+      failed_when: images.rc not in [0, 1]
+
+    - name: Load the images
+      when: images.results | selectattr('rc', 'ne', 0) | list | length > 0
+      block:
+        - name: Install unzip
+          ansible.builtin.apt:
+            name: unzip
+            state: present
+
+        - name: Create the work directory
+          ansible.builtin.file:
+            path: "{{ work_dir }}"
+            state: directory
+            owner: "{{ container_user }}"
+            mode: "0700"
+
+        - name: Download the ACC Express setup zip
+          ansible.builtin.get_url:
+            url: "{{ acce_zip_url }}"
+            dest: "{{ work_dir }}/acce.zip"
+            checksum: "sha256:{{ acce_zip_sha256 }}"
+            owner: "{{ container_user }}"
+            mode: "0600"
+
+        - name: Extract the Linux image tarballs
+          become_user: "{{ container_user }}"
+          ansible.builtin.shell: |
+            set -e
+            cd {{ work_dir }}
+            unzip -o -q -j acce.zip '*/Linux/*.tar' -d .
+            tar -xf ./*.tar --wildcards --strip-components=3 '*/Image/*.tar'
+          args:
+            executable: /bin/bash
+          changed_when: true
+
+        - name: Load the images into rootless podman
+          become_user: "{{ container_user }}"
+          ansible.builtin.command: podman load -q -i {{ work_dir }}/{{ item }}
+          loop:
+            - AproDaemonImage.tar
+            - AproDBImage.tar
+          changed_when: true
+
+      always:
+        - name: Remove the work directory
+          ansible.builtin.file:
+            path: "{{ work_dir }}"
+            state: absent
