@@ -149,9 +149,13 @@ class KvmTest(unittest.IsolatedAsyncioTestCase):
         # A A needs two intervals, all other presses need one.
         self.assertLess(timed[-1][0] - timed[0][0], 1.1)
 
-    async def test_pointer_moves_are_merged_but_clicks_are_not(self):
+    async def test_pointer_is_off_by_default_and_merges_moves(self):
         await self.connected()
         ws, _ = await self.viewer()
+        await ws.send_bytes(struct.pack(">BBHH", 5, 1, 7, 7) + self.key(1, 65) + self.key(0, 65))
+        await until(lambda: len(self.fake.events) == 2)
+        self.assertEqual({e[0] for e in self.fake.events}, {"key"}, "the mouse must be off by default")
+        await self.post("mouse-on")
         moves = [(0, x, 5) for x in range(200)] + [(1, 199, 5), (0, 199, 5)]
         await ws.send_bytes(b"".join(struct.pack(">BBHH", 5, *m) for m in moves))
         await until(lambda: self.fake.events[-2:] == [("pointer", 1, 199, 5), ("pointer", 0, 199, 5)])

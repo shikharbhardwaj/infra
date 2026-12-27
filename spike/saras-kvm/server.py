@@ -196,7 +196,7 @@ async def index(_request):
 @routes.get("/api/status")
 async def status(request):
     c = request.app[controller_key]
-    return web.json_response({"state": c.state, "detail": c.detail, "viewers": len(c.viewers)})
+    return web.json_response({"state": c.state, "detail": c.detail, "viewers": len(c.viewers), "mouse": c.mouse})
 
 
 @routes.post("/api/{action}")
@@ -210,6 +210,8 @@ async def action(request):
             c.connect()
         case "release":
             await c.release()
+        case "mouse-on" | "mouse-off" as name:
+            c.mouse = name == "mouse-on"
         case "release-keys":
             c.release_keys()
         case "ctrl-alt-del":

@@ -142,6 +142,9 @@ class Controller:
         self.table = rgbx_table(bytes.fromhex("10100001001f003f001f0b0500000000"))
         self.viewers = set()
         self.held = {}
+        # Linux does not read the mouse on a text console. The first unread
+        # mouse report then blocks the keyboard reports behind it.
+        self.mouse = False
         self.queue = collections.deque()
         self.queued = asyncio.Event()
         self.wanted = True
@@ -316,6 +319,8 @@ class Controller:
         self._enqueue(struct.pack(">BBHI", 4, down, 0, keysym))
 
     def pointer(self, buttons, x, y):
+        if not self.mouse:
+            return
         event = struct.pack(">BBHH", 5, buttons, min(x, self.width - 1), min(y, self.height - 1))
         if self.queue and self.queue[-1][:2] == event[:2]:
             self.queue[-1] = event

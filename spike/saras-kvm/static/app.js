@@ -2,6 +2,7 @@ import RFB from "/novnc/core/rfb.js";
 
 const status = document.getElementById("status");
 const session = document.getElementById("session");
+const mouse = document.getElementById("mouse");
 const labels = {
   connected: "Connected",
   connecting: "Connecting to the controller",
@@ -27,9 +28,12 @@ async function refresh() {
   try {
     const response = await fetch("/api/status");
     if (response.status === 401) return location.assign("/login");
-    const { state, detail, viewers } = await response.json();
+    const { state, detail, viewers, mouse: mouseOn } = await response.json();
     status.className = state;
     status.textContent = labels[state] + (state === "offline" ? ` (${detail})` : "") + (viewers > 1 ? `, ${viewers} viewers` : "");
+    mouse.textContent = mouseOn ? "Mouse is on" : "Mouse is off";
+    mouse.dataset.action = mouseOn ? "mouse-off" : "mouse-on";
+    mouse.dataset.confirm = mouseOn ? "" : "Use the mouse only in the BIOS. On the Proxmox text console it blocks the keyboard. Turn it on?";
     const idle = state === "released" || state === "login-rejected";
     session.textContent = idle ? "Connect" : "Release KVM";
     session.dataset.action = idle ? "connect" : "release";
