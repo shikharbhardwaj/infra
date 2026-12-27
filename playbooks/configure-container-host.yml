@@ -1,0 +1,108 @@
+---
+# A Debian host for rootless podman quadlets, deployed the same way as tyr and
+# gliese: CD pulls ~/infra and runs deployment/containers/install. The
+# containers themselves (and what each needs) live under deployment/containers.
+- name: Configure a podman container host
+  hosts: container_hosts
+  become: true
+
+  vars:
+    container_user: "{{ ansible_user }}"
+    infra_repo: https://github.com/shikharbhardwaj/infra.git
+    lan_cidr: 10.42.0.0/16
+
+  tasks:
+    - name: Install python3-debian, which deb822_repository needs
+      ansible.builtin.apt:
+        name: python3-debian
+        state: present
+        update_cache: true
+
+    - name: Add the Tailscale apt repository
+      ansible.builtin.deb822_repository:
+        name: tailscale
+        types: deb
+        uris: https://pkgs.tailscale.com/stable/debian
+        suites: "{{ ansible_distribution_release }}"
+        components: main
+        signed_by: "https://pkgs.tailscale.com/stable/debian/{{ ansible_distribution_release }}.noarmor.gpg"
+
+    - name: Install podman, the install script's needs, Tailscale and node_exporter
+      ansible.builtin.apt:
+        name:
+          - podman
+          - git
+          - python3-yaml
+          - tailscale
+          - prometheus-node-exporter
+          - ufw
+        state: present
+        update_cache: true
+
+    # The home LAN is trusted, as on the other hosts; nothing reaches it from
+    # outside. SSH stays open everywhere, so ansible works before
+    # `tailscale up` (a manual step).
+    - name: Allow SSH from anywhere
+      community.general.ufw:
+        rule: allow
+        port: "22"
+        proto: tcp
+
+    - name: Allow all traffic from the LAN
+      community.general.ufw:
+        rule: allow
+        from_ip: "{{ lan_cidr }}"
+
+    - name: Allow all traffic on the tailnet interface
+      community.general.ufw:
+        rule: allow
+        direction: in
+        interface: tailscale0
+
+    - name: Deny other incoming traffic and turn on ufw
+      community.general.ufw:
+        state: enabled
+        default: deny
+        direction: incoming
+
+    - name: Look up the container user's uid
+      ansible.builtin.command: id -u {{ container_user }}
+      register: container_uid
+      changed_when: false
+
+    # Rootless quadlets are user units; without lingering they stop at logout
+    # and do not start at boot.
+    - name: Keep the user's systemd instance running
+      ansible.builtin.command: loginctl enable-linger {{ container_user }}
+      args:
+        creates: /var/lib/systemd/linger/{{ container_user }}
+
+    - name: Wait for the user's systemd instance
+      ansible.builtin.wait_for:
+        path: /run/user/{{ container_uid.stdout }}/bus
+
+    # Containers that drive their own siblings over the Docker API (acce)
+    # mount this socket.
+    - name: Enable the user's podman API socket
+      become_user: "{{ container_user }}"
+      ansible.builtin.systemd:
+        name: podman.socket
+        scope: user
+        enabled: true
+        state: started
+      environment:
+        XDG_RUNTIME_DIR: /run/user/{{ container_uid.stdout }}
+
+    - name: Check out infra for the install script
+      become_user: "{{ container_user }}"
+      ansible.builtin.git:
+        repo: "{{ infra_repo }}"
+        dest: ~/infra
+        version: main
+        update: false
+
+    - name: Enable node_exporter
+      ansible.builtin.systemd:
+        name: prometheus-node-exporter
+        enabled: true
+        state: started

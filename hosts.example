@@ -29,6 +29,11 @@ tyr ansible_user=ubuntu
 [llm_hosts]
 llm ansible_user=ubuntu
 
+# Rootless podman quadlet hosts (playbooks/configure-container-host.yml),
+# deployed by deployment/containers/install like tyr and gliese. VM 120 on homi.
+[container_hosts]
+kepler ansible_user=debian
+
 # blackbox_exporter for per-WAN ISP probes (playbooks/configure-isp-probes.yml).
 # Must sit behind the ER605. thor (also behind it) is the alert's cross-check.
 [isp_probe_hosts]

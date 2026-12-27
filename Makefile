@@ -9,6 +9,9 @@ update-proxmox-hosts:
 kubeconfig-tenzing:
 	deployment/automation/update-kubeconfig-tenzing.sh $(NODE)
 
+configure-container-host:
+	ansible-playbook -i hosts playbooks/configure-container-host.yml
+
 configure-node-exporter:
 	ansible-playbook -i hosts playbooks/configure-node-exporter.yml
 
