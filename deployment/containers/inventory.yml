@@ -33,3 +33,4 @@ gliese:
 
 # VM 120 on homi (playbooks/configure-container-host.yml).
 kepler: []
+  # - saras-kvm # TODO: enable after the setup in spike/saras-kvm/README.md

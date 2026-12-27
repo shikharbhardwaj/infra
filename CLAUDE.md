@@ -39,6 +39,10 @@ gliese (and saras's VM, truenas-saras) are in **AMS**; tyr is OCI
 - **kepler** — Debian 13 VM 120 on homi, a general rootless podman quadlet
   host deployed exactly like tyr/gliese (`make configure-container-host`, user
   `debian`). No containers yet.
+  Home of `saras-kvm` (`spike/saras-kvm`), the browser console for the RTL8117
+  KVM of saras. It must keep its session open: the BIOS sees the remote
+  keyboard only if a session exists before the restart. It never retries a
+  rejected controller login, because that could lock the controller.
 - **mac** — MacBook Pro (M4 Max). No CD, no automated install - GUI apps
   (LM Studio, Obsidian) and launch agents applied by hand via
   `deployment/mac/install.sh`. See "AI stack" below.
