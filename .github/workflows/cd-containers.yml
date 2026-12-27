@@ -11,10 +11,10 @@ jobs:
   deploy-containers:
     runs-on: [self-hosted, linux, x64]
     steps:
-      - name: Deploy to tyr and gliese
+      - name: Deploy to tyr, gliese and kepler
         run: |
           set -euo pipefail
-          for target in "ubuntu@tyr" "gliese@gliese"; do
+          for target in "ubuntu@tyr" "gliese@gliese" "debian@kepler"; do
             echo "Deploying containers to $target"
             ssh -o StrictHostKeyChecking=accept-new "$target" '
               set -euo pipefail
