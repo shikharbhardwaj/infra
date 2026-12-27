@@ -275,6 +275,25 @@ cluster). See `docs/proxmox-qdevice.md`.
   homi) also needs its disk on saras, and both nodes are `local-lvm` only.
   Replication is ZFS-only.
 
+## saras built-in KVM (RTL8117)
+
+The board's RTL8117 gives picture, keyboard and power control of saras over
+the network. Only the **Windows** build of ASUS Control Center Express (ACCE)
+can log in to it; the Linux build never listed the device. ACCE runs on
+`winacce` (VM 121 on homi), console on port 10632.
+
+- The controller is at 10.42.205.243 (DHCP reservation), on the port that
+  Linux calls `nic0`. ACCE: Management Controller -> IP range, single IP. The
+  separate Scan button scans the whole /16.
+- Needs firmware 0114, BIOS Advanced -> RTL8117 setting -> KVM Display Mode =
+  Remote Multi-Display, and `make configure-saras-power configure-saras-kvm`.
+- One remote desktop at a time. For the BIOS, open it **before** the restart,
+  because the BIOS only finds a keyboard that is already there.
+- The controller password must have 8-15 letters and digits. A 24-character
+  one, set through the API, was accepted and then locked us out, probably
+  because of its length.
+- Ctrl and Alt can stay pressed in the controller: press each once.
+
 ## ISP / ER605 monitoring
 
 Alerts when either home WAN (dual-WAN ER605) goes down. blackbox_exporter on
