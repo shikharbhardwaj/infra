@@ -146,6 +146,7 @@ class KvmTest(unittest.IsolatedAsyncioTestCase):
         same_key = [[t for t, (_, k) in timed if k == key] for key in {*keys, 68, SHIFT}]
         for times in (presses, *same_key):
             self.assertGreater(min(b - a for a, b in zip(times, times[1:])), 0.08)
+        self.assertGreater(min(b - a for a, b in zip(self.fake.times, self.fake.times[1:])), 0.03)
         # A A needs two intervals, all other presses need one.
         self.assertLess(timed[-1][0] - timed[0][0], 1.1)
 

@@ -138,6 +138,8 @@ class Controller:
     # The controller passes on snapshots of the pressed keys, so a state that is
     # shorter than this can get lost.
     KEY_INTERVAL = 0.1
+    # It also drops events from a burst of three or more.
+    EVENT_INTERVAL = 0.04
     POINTER_INTERVAL = 0.02
     SETTLE = 1.0
     RETRY_MIN, RETRY_MAX = 5, 60
@@ -384,4 +386,5 @@ class Controller:
                 changed[key] = time.monotonic()
                 if down and not modifier:
                     last_press = changed[key]
+                await asyncio.sleep(self.EVENT_INTERVAL)
             await self.queued.wait()
