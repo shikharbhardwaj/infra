@@ -43,6 +43,10 @@ network while saras is off.
 - If the status shows "Login rejected", correct `rtl8117_password` first. The
   server does not try again by itself, because more failures could lock the
   controller. A restart of the container is also one new try.
+- The mouse is off by default. Turn it on only in the BIOS. Linux does not
+  read the mouse on a text console, and one unread mouse report blocks the
+  keyboard. To repair that, turn the mouse off, select **Release KVM**, and
+  then select **Connect**.
 - If keys seem stuck, select **Release all keys**.
 
 ## Update
