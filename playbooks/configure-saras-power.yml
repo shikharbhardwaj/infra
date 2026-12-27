@@ -62,3 +62,31 @@
         enabled: true
         state: "{{ 'restarted' if (script.changed or unit.changed) else 'started' }}"
         daemon_reload: true
+
+    # r8169 powers down the PHY of a NIC that is down, and Proxmox leaves
+    # nic0 down without an auto line. The RTL8117 shares that PHY, so its
+    # management interface drops off the LAN as soon as Linux boots. The
+    # host must not use the port: with IPv6 on, it takes the same MAC-based
+    # addresses as the RTL8117.
+    - name: Bring the RTL8117 port up at boot, without IPv6
+      ansible.builtin.blockinfile:
+        path: /etc/network/interfaces
+        marker: "# {mark} ANSIBLE configure-saras-power nic0"
+        insertbefore: '^iface nic0 inet manual'
+        block: |
+          auto nic0
+      register: nic0_auto
+
+    - name: Turn off IPv6 on nic0 before it comes up
+      ansible.builtin.lineinfile:
+        path: /etc/network/interfaces
+        line: "\tpre-up sysctl -q -w net.ipv6.conf.nic0.disable_ipv6=1"
+        insertafter: '^iface nic0 inet manual'
+      register: nic0_v6
+
+    - name: Apply the nic0 settings now
+      ansible.builtin.shell: |
+        sysctl -q -w net.ipv6.conf.nic0.disable_ipv6=1
+        ip link set nic0 up
+      when: nic0_auto.changed or nic0_v6.changed
+      changed_when: true
