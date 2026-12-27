@@ -26,6 +26,14 @@ CELL = 64
 CTRL_L, ALT_L, DELETE = 0xFFE3, 0xFFE9, 0xFFFF
 # Shift, Control, Meta, Alt, Super (left and right) and ISO_Level3_Shift.
 MODIFIERS = (0xFFE1, 0xFFE2, 0xFFE3, 0xFFE4, 0xFFE7, 0xFFE8, 0xFFE9, 0xFFEA, 0xFFEB, 0xFFEC, 0xFE03)
+# Characters that share a physical key on the US layout of the controller.
+SHIFTED = dict(zip(b'~!@#$%^&*()_+{}|:"<>?', b"`1234567890-=[]\\;',./"))
+
+
+def physical_key(keysym):
+    if ord("A") <= keysym <= ord("Z"):
+        return keysym + 32
+    return SHIFTED.get(keysym, keysym)
 
 
 class LoginRejected(Exception):
@@ -367,12 +375,13 @@ class Controller:
                 modifier = keysym in MODIFIERS
                 # Only these need their own snapshot: a second change of one
                 # key, and a press or modifier that follows another press.
-                previous = changed.get(keysym, 0)
+                key = physical_key(keysym)
+                previous = changed.get(key, 0)
                 if down or modifier:
                     previous = max(previous, last_press)
                 await asyncio.sleep(max(0, previous + self.KEY_INTERVAL - time.monotonic()))
                 writer.write(event)
-                changed[keysym] = time.monotonic()
+                changed[key] = time.monotonic()
                 if down and not modifier:
-                    last_press = changed[keysym]
+                    last_press = changed[key]
             await self.queued.wait()
