@@ -18,8 +18,8 @@ Taken from a capture of an ACCE session (firmware 0114):
 - Port 5900: VNC with the banner `RFB 003.00R`, no login, RGB565 and raw tiles
   that arrive without update requests. It is silent if it is not armed first.
 - The controller passes on snapshots of the pressed keys. A key that goes up
-  and down again within about 60 ms can get lost, so the server spaces the
-  events. Typing is limited to about 10 characters per second.
+  and down again within about 60 ms can get lost, and so can
+  events in a burst of three or more. So the server spaces the events. Typing is limited to about 10 characters per second.
 
 Power control is not here. It uses the HTTPS API of the controller, and the
 "soft" power cycle of that API is a hard reset. Shut down over SSH instead.
