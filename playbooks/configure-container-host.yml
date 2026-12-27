@@ -81,8 +81,7 @@
       ansible.builtin.wait_for:
         path: /run/user/{{ container_uid.stdout }}/bus
 
-    # Containers that drive their own siblings over the Docker API (acce)
-    # mount this socket.
+    # Containers that use the Docker API (traefik) mount this socket.
     - name: Enable the user's podman API socket
       become_user: "{{ container_user }}"
       ansible.builtin.systemd:
