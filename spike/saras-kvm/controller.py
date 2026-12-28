@@ -14,6 +14,8 @@ import struct
 import time
 import uuid
 
+import asusapi
+
 log = logging.getLogger("controller")
 
 CIM = "http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_KVMRedirectionSAP"
@@ -137,6 +139,8 @@ class Controller:
     already open when the host restarts.
     """
 
+    # The vendor API is HTTPS on the real controller, plain HTTP in the tests.
+    API_SCHEME = "https"
     # The controller passes on snapshots of the pressed keys, so a state that is
     # shorter than this can get lost.
     KEY_INTERVAL = 0.1
@@ -146,9 +150,10 @@ class Controller:
     SETTLE = 1.0
     RETRY_MIN, RETRY_MAX = 5, 60
 
-    def __init__(self, host, password, wsman_port=623, vnc_port=5900):
+    def __init__(self, host, password, wsman_port=623, vnc_port=5900, api_port=443):
         self.host, self.password = host, password
         self.wsman_port, self.vnc_port = wsman_port, vnc_port
+        self.api_port = api_port
         self.width, self.height = 1024, 768
         self.framebuffer = bytearray(self.width * self.height * 2)
         self.table = rgbx_table(bytes.fromhex("10100001001f003f001f0b0500000000"))
@@ -343,6 +348,14 @@ class Controller:
     def release_viewer(self, viewer):
         for keysym in [k for k, v in self.held.items() if v is viewer]:
             self.key(viewer, 0, keysym)
+
+    async def power(self, action):
+        """Switches the machine. This path does not need the KVM session."""
+        await asyncio.to_thread(
+            asusapi.power, self.host, self.password, action,
+            port=self.api_port, scheme=self.API_SCHEME,
+        )
+        log.info("power action %s sent", action)
 
     async def paste(self, text):
         """Types the text. Queues one key at a time, so that a cancel leaves no key down."""

@@ -13,6 +13,7 @@ import time
 
 from aiohttp import WSMsgType, web
 
+from asusapi import POWER_ENDPOINTS
 from controller import CELL, DESKTOP_SIZE, RAW, TYPED_KEYS, Controller
 
 HERE = pathlib.Path(__file__).parent
@@ -253,6 +254,11 @@ async def action(request):
             start(app, c.ctrl_alt_del())
         case "wake":
             wake(app[config_key]["mac"], app[config_key]["broadcast"])
+        case name if name in POWER_ENDPOINTS:
+            try:
+                await c.power(name)
+            except Exception as e:
+                raise web.HTTPBadGateway(text=str(e)) from e
         case _:
             raise web.HTTPNotFound
     return web.Response(status=204)
@@ -308,6 +314,7 @@ async def main_app():
         secret("rtl8117_password"),
         int(env.get("CONTROLLER_WSMAN_PORT", 623)),
         int(env.get("CONTROLLER_VNC_PORT", 5900)),
+        int(env.get("CONTROLLER_API_PORT", 443)),
     )
     config = {
         "web_password": secret("saras_kvm_web_password"),

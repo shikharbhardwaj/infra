@@ -11,7 +11,15 @@
   <button data-action="release-keys">Release all keys</button>
   <button data-action="ctrl-alt-del" data-confirm="Send Ctrl+Alt+Del to saras? In the BIOS this restarts it.">Ctrl+Alt+Del</button>
   <button id="mouse"></button>
-  <button data-action="wake">Wake saras</button>
+  <details id="power">
+    <summary>Power</summary>
+    <div>
+      <button data-action="wake">Wake saras</button>
+      <button data-action="power-button" data-confirm="Press the power button on saras? A machine that is off starts. A running machine shuts down cleanly, and every VM on it stops.">Power button</button>
+      <button data-action="reset" data-confirm="Reset saras now? It restarts at once, with no clean shutdown, so a running VM can lose data.">Reset</button>
+      <button data-action="hard-off" data-confirm="Cut the power to saras now? It stops at once, with no clean shutdown. Only Wake saras brings it back, and that needs about 4 minutes.">Hard off</button>
+    </div>
+  </details>
   <button id="session"></button>
   <button data-action="logout">Log out</button>
 </header>

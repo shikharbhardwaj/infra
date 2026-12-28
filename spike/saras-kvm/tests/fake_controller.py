@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 import re
 import struct
 import time
@@ -18,18 +19,21 @@ class FakeController:
     def __init__(self, password="GoodPass12"):
         self.password = password
         self.logins, self.rejected, self.states = 0, 0, []
+        self.api_calls, self.api_logins, self.api_rejected = [], 0, 0
         self.armed = False
         self.events, self.times, self.connections = [], [], 0
         self.writer = None
 
-    async def start(self, wsman=0, vnc=0):
+    async def start(self, wsman=0, vnc=0, api=0):
         self.wsman = await asyncio.start_server(self._wsman, "127.0.0.1", wsman)
         self.vnc = await asyncio.start_server(self._vnc, "127.0.0.1", vnc)
-        self.ports = [s.sockets[0].getsockname()[1] for s in (self.wsman, self.vnc)]
+        self.api = await asyncio.start_server(self._api, "127.0.0.1", api)
+        self.ports = [s.sockets[0].getsockname()[1] for s in (self.wsman, self.vnc, self.api)]
 
     def stop(self):
         self.wsman.close()
         self.vnc.close()
+        self.api.close()
         if self.writer:
             self.writer.close()
 
@@ -48,6 +52,36 @@ class FakeController:
                     self.armed = self.states[-2:] == [3, 2]
                 writer.write(f"HTTP/1.1 {status}\r\n{extra}Content-Length: {len(reply)}\r\n\r\n".encode() + reply)
         except asyncio.IncompleteReadError:
+            writer.close()
+
+    async def _api(self, reader, writer):
+        """The LuCI side of the controller, here over plain HTTP."""
+        try:
+            while True:
+                head = (await reader.readuntil(b"\r\n\r\n")).decode()
+                method, path, _ = head.split("\r\n")[0].split(" ")
+                length = re.search(r"(?im)^Content-Length: *(\d+)", head)
+                body = await reader.readexactly(int(length[1])) if length else b""
+                status, extra, reply = "200 OK", "", b""
+                if method == "POST":
+                    self.api_logins += 1
+                    if f"luci_password={self.password}".encode() in body:
+                        status = "302 Found"
+                        extra = ("Location: /cgi-bin/luci/;stok=TOKEN\r\n"
+                                 "Set-Cookie: sysauth=COOKIE; path=/\r\n")
+                    else:
+                        self.api_rejected += 1
+                        status = "403 Forbidden"
+                elif "/;stok=TOKEN/apiasus/" in path:
+                    endpoint = path.split("/apiasus/")[1].split("?")[0]
+                    self.api_calls.append(endpoint)
+                    known = endpoint in ("reg_stok", "reboot_pc", "power_on_pc", "power_off_pc", "get_pcstate")
+                    reply = json.dumps({"message": "OK" if known else "no such page",
+                                        "data": 7, "code": 0 if known else -1}).encode()
+                else:
+                    status = "404 Not Found"
+                writer.write(f"HTTP/1.1 {status}\r\n{extra}Content-Length: {len(reply)}\r\n\r\n".encode() + reply)
+        except (asyncio.IncompleteReadError, ConnectionError):
             writer.close()
 
     def _authorized(self, header):

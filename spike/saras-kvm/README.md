@@ -22,10 +22,18 @@ Taken from a capture of an ACCE session (firmware 0114):
   events in a burst of three or more. So the server spaces the events, and
   typing is limited to about 10 characters per second.
 
-Power control is not here. It uses the HTTPS API of the controller, and the
-"soft" power cycle of that API is a hard reset. Shut down over SSH instead.
-"Wake saras" sends a Wake-on-LAN packet, because the controller leaves the
-network while saras is off.
+Power uses the vendor API that LuCI serves over HTTPS on port 443, because
+the standard power interface on port 623 answers but does not act. Measured
+on firmware 0114: `RequestPowerStateChange` 8 and 2 return success and change
+nothing, 5 returns an error, and `CIM_ComputerSystem.RequestStateChange` is
+refused as not supported.
+
+The vendor API needs three steps. `POST /cgi-bin/luci` with
+`luci_username=root` and the controller password gives a token and a cookie.
+`reg_stok?appuid=<uuid>` registers the caller, and without it every call
+answers "Inconsistent IP address". Then
+`/cgi-bin/luci/;stok=<token>/apiasus/<endpoint>` works. The `descriptor`
+endpoint needs no login and lists all 59 endpoints of the controller.
 
 ## Set up on kepler
 
@@ -44,6 +52,14 @@ network while saras is off.
 - If the status shows "Login rejected", correct `rtl8117_password` first. The
   server does not try again by itself, because more failures could lock the
   controller. A restart of the container is also one new try.
+- **Power** holds the four ways to switch saras, and each one asks first.
+  **Power button** (`power_on_pc`) is a short press: a running machine shuts
+  down cleanly in about 15 seconds, and a machine that is off starts.
+  **Reset** (`reboot_pc`) and **Hard off** (`power_off_pc`) act at once with
+  no clean shutdown, so a running VM can lose data. The controller leaves the
+  network whenever saras is off, so no button can start the machine then;
+  only **Wake saras** can, and after a hard off it needs about 4 minutes.
+  Power works when the KVM session is dead, which is the case that matters.
 - **Paste** types the text of the clipboard, at about 7 characters per
   second and up to 2000 characters. Only characters of a US keyboard work, and
   saras must use the US layout. **Release all keys** also stops a paste.

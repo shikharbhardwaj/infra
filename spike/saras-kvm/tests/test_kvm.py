@@ -30,6 +30,7 @@ class KvmTest(unittest.IsolatedAsyncioTestCase):
         self.fake = FakeController()
         await self.fake.start()
         self.controller = Controller("127.0.0.1", self.password, *self.fake.ports)
+        self.controller.API_SCHEME = "http"
         self.controller.SETTLE = 0.01
         self.controller.RETRY_MIN = 0.05
         config = {"web_password": "web-pw", "mac": "00:11:22:33:44:55", "broadcast": "127.0.0.1"}
@@ -243,6 +244,38 @@ class KvmTest(unittest.IsolatedAsyncioTestCase):
         await self.post("connect")
         await until(lambda: self.controller.state == "connected")
         self.assertEqual(self.fake.connections, 2)
+
+    async def test_power_actions(self):
+        await self.connected()
+        for name in ("reset", "power-button", "hard-off"):
+            await self.post(name)
+        self.assertEqual(
+            self.fake.api_calls,
+            ["reg_stok", "reboot_pc", "reg_stok", "power_on_pc", "reg_stok", "power_off_pc"],
+        )
+        self.assertEqual(self.controller.state, "connected", "the KVM session must survive")
+
+    async def test_power_works_without_a_kvm_session(self):
+        """A machine that needs a reset is exactly where the KVM can be dead."""
+        await self.connected()
+        await self.post("release")
+        await until(lambda: self.controller.state == "released")
+        await self.post("reset")
+        self.assertEqual(self.fake.api_calls[-1], "reboot_pc")
+
+    async def test_a_rejected_api_login_is_reported_and_not_repeated(self):
+        await self.connected()
+        self.fake.password = "Changed12"
+        response = await self.client.post("/api/reset", headers=self.auth)
+        self.assertEqual(response.status, 502)
+        self.assertIn("rejected the password", await response.text())
+        self.assertEqual((self.fake.api_logins, self.fake.api_rejected), (1, 1))
+        self.assertEqual(self.fake.api_calls, [])
+
+    async def test_unknown_action_is_refused(self):
+        await self.connected()
+        self.assertEqual((await self.client.post("/api/power", headers=self.auth)).status, 404)
+        self.assertEqual(self.fake.api_calls, [])
 
     async def test_access_control(self):
         for path, status in (("/", 303), ("/api/status", 401), ("/ws", 401), ("/static/app.js", 401)):
