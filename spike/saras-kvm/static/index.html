@@ -7,6 +7,7 @@
 <header>
   <h1>saras</h1>
   <span id="status" role="status">Loading</span>
+  <button id="paste">Paste</button>
   <button data-action="release-keys">Release all keys</button>
   <button data-action="ctrl-alt-del" data-confirm="Send Ctrl+Alt+Del to saras? In the BIOS this restarts it.">Ctrl+Alt+Del</button>
   <button id="mouse"></button>
@@ -15,5 +16,13 @@
   <button data-action="logout">Log out</button>
 </header>
 <main id="screen"></main>
+<dialog id="paste-dialog">
+  <form method="dialog">
+    <label for="paste-text">The browser did not give access to the clipboard. Paste the text here.</label>
+    <textarea id="paste-text" rows="5"></textarea>
+    <button value="send">Type it on saras</button>
+    <button value="">Cancel</button>
+  </form>
+</dialog>
 <script type="module" src="/static/app.js"></script>
 </html>

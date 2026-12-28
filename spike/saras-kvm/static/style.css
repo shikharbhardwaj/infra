@@ -8,7 +8,9 @@ h1 { font-size: 15px; margin: 0 8px 0 0; }
 #status.offline::before, #status.login-rejected::before { color: #ee6055; }
 button { font: inherit; padding: 6px 10px; color: inherit; background: #343944; border: 1px solid #4b515e; border-radius: 4px; cursor: pointer; }
 button:hover { background: #414753; }
-button:focus-visible, input:focus-visible { outline: 2px solid #7ab0ff; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #7ab0ff; }
 #screen { flex: 1; min-height: 0; }
+dialog { color: inherit; background: #16181d; border: 1px solid #4b515e; border-radius: 6px; }
+dialog::backdrop { background: #000a; }
 form { margin: auto; display: grid; gap: 12px; width: 280px; }
-input { font: inherit; padding: 8px; color: inherit; background: #22252c; border: 1px solid #4b515e; border-radius: 4px; }
+input, textarea { font: inherit; padding: 8px; color: inherit; background: #22252c; border: 1px solid #4b515e; border-radius: 4px; }

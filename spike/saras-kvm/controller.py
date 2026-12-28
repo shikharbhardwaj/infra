@@ -29,6 +29,8 @@ MODIFIERS = (0xFFE1, 0xFFE2, 0xFFE3, 0xFFE4, 0xFFE7, 0xFFE8, 0xFFE9, 0xFFEA, 0xF
 # Characters that share a physical key on the US layout of the controller.
 SHIFTED = dict(zip(b'~!@#$%^&*()_+{}|:"<>?', b"`1234567890-=[]\\;',./"))
 
+TYPED_KEYS = {"\n": 0xFF0D, "\t": 0xFF09} | {chr(c): c for c in range(0x20, 0x7F)}
+
 
 def physical_key(keysym):
     if ord("A") <= keysym <= ord("Z"):
@@ -155,6 +157,7 @@ class Controller:
         # Linux does not read the mouse on a text console. The first unread
         # mouse report then blocks the keyboard reports behind it.
         self.mouse = False
+        self.paste_left = 0
         self.queue = collections.deque()
         self.queued = asyncio.Event()
         self.wanted = True
@@ -340,6 +343,21 @@ class Controller:
     def release_viewer(self, viewer):
         for keysym in [k for k, v in self.held.items() if v is viewer]:
             self.key(viewer, 0, keysym)
+
+    async def paste(self, text):
+        """Types the text. Queues one key at a time, so that a cancel leaves no key down."""
+        writer = self.writer
+        try:
+            for left, character in zip(range(len(text), 0, -1), text):
+                self.paste_left = left
+                while len(self.queue) > 1 and self.writer is writer:
+                    await asyncio.sleep(0.01)
+                if not writer or self.writer is not writer:
+                    return
+                for down in (1, 0):
+                    self._enqueue(struct.pack(">BBHI", 4, down, 0, TYPED_KEYS[character]))
+        finally:
+            self.paste_left = 0
 
     def release_keys(self):
         for keysym in list(self.held):

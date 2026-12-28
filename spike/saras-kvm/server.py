@@ -13,11 +13,12 @@ import time
 
 from aiohttp import WSMsgType, web
 
-from controller import CELL, DESKTOP_SIZE, RAW, Controller
+from controller import CELL, DESKTOP_SIZE, RAW, TYPED_KEYS, Controller
 
 HERE = pathlib.Path(__file__).parent
 COOKIE = "__Host-kvm"
 SESSION_SECONDS = 12 * 3600
+PASTE_LIMIT = 2000
 CSP = (
     "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
     "frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
@@ -28,6 +29,7 @@ config_key = web.AppKey("config", dict)
 sessions_key = web.AppKey("sessions", dict)
 throttle_key = web.AppKey("throttle", asyncio.Lock)
 tasks_key = web.AppKey("tasks", set)
+paste_key = web.AppKey("paste", dict)
 
 routes = web.RouteTableDef()
 
@@ -196,7 +198,37 @@ async def index(_request):
 @routes.get("/api/status")
 async def status(request):
     c = request.app[controller_key]
-    return web.json_response({"state": c.state, "detail": c.detail, "viewers": len(c.viewers), "mouse": c.mouse})
+    return web.json_response(
+        {"state": c.state, "detail": c.detail, "viewers": len(c.viewers), "mouse": c.mouse, "paste_left": c.paste_left}
+    )
+
+
+def start(app, coroutine):
+    task = asyncio.create_task(coroutine)
+    app[tasks_key].add(task)
+    task.add_done_callback(app[tasks_key].discard)
+    return task
+
+
+def cancel_paste(app):
+    if task := app[paste_key].get("task"):
+        task.cancel()
+
+
+# Before the general route, which would match first.
+@routes.post("/api/paste")
+async def paste(request):
+    app = request.app
+    c = app[controller_key]
+    text = (await request.text()).replace("\r\n", "\n").rstrip("\n")
+    if len(text) > PASTE_LIMIT:
+        raise web.HTTPBadRequest(text=f"The text is longer than {PASTE_LIMIT} characters.")
+    if not set(text) <= TYPED_KEYS.keys():
+        raise web.HTTPBadRequest(text="The text has characters that are not on a US keyboard.")
+    if c.state != "connected" or c.paste_left:
+        raise web.HTTPConflict(text="The console is not connected, or a paste is in progress.")
+    app[paste_key]["task"] = start(app, c.paste(text))
+    return web.Response(status=204)
 
 
 @routes.post("/api/{action}")
@@ -209,15 +241,16 @@ async def action(request):
         case "connect":
             c.connect()
         case "release":
+            cancel_paste(app)
             await c.release()
         case "mouse-on" | "mouse-off" as name:
             c.mouse = name == "mouse-on"
-        case "release-keys":
-            c.release_keys()
+        case "cancel-paste" | "release-keys" as name:
+            cancel_paste(app)
+            if name == "release-keys":
+                c.release_keys()
         case "ctrl-alt-del":
-            task = asyncio.create_task(c.ctrl_alt_del())
-            app[tasks_key].add(task)
-            task.add_done_callback(app[tasks_key].discard)
+            start(app, c.ctrl_alt_del())
         case "wake":
             wake(app[config_key]["mac"], app[config_key]["broadcast"])
         case _:
@@ -252,7 +285,7 @@ async def keep_session(app):
 def make_app(controller, config, novnc=HERE / "novnc"):
     app = web.Application(middlewares=[guard])
     app[controller_key], app[config_key] = controller, config
-    app[sessions_key], app[tasks_key], app[throttle_key] = {}, set(), asyncio.Lock()
+    app[sessions_key], app[tasks_key], app[paste_key], app[throttle_key] = {}, set(), {}, asyncio.Lock()
     app.on_response_prepare.append(add_headers)
     app.cleanup_ctx.append(keep_session)
     app.add_routes(routes)
