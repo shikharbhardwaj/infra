@@ -19,7 +19,8 @@ Taken from a capture of an ACCE session (firmware 0114):
   that arrive without update requests. It is silent if it is not armed first.
 - The controller passes on snapshots of the pressed keys. A key that goes up
   and down again within about 60 ms can get lost, and so can
-  events in a burst of three or more. So the server spaces the events. Typing is limited to about 10 characters per second.
+  events in a burst of three or more. So the server spaces the events, and
+  typing is limited to about 10 characters per second.
 
 Power control is not here. It uses the HTTPS API of the controller, and the
 "soft" power cycle of that API is a hard reset. Shut down over SSH instead.
@@ -43,6 +44,9 @@ network while saras is off.
 - If the status shows "Login rejected", correct `rtl8117_password` first. The
   server does not try again by itself, because more failures could lock the
   controller. A restart of the container is also one new try.
+- **Paste** types the text of the clipboard, at about 7 characters per
+  second and up to 2000 characters. Only characters of a US keyboard work, and
+  saras must use the US layout. **Release all keys** also stops a paste.
 - The mouse is off by default. Turn it on only in the BIOS. Linux does not
   read the mouse on a text console, and one unread mouse report blocks the
   keyboard. To repair that, turn the mouse off, select **Release KVM**, and

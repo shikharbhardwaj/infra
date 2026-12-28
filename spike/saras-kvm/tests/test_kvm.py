@@ -161,6 +161,47 @@ class KvmTest(unittest.IsolatedAsyncioTestCase):
             await until(lambda: len(self.fake.events) == len(burst))
             self.assertGreater(self.fake.times[3] - self.fake.times[1], 0.08, upper)
 
+    async def paste(self, text):
+        return (await self.client.post("/api/paste", data=text, headers=self.auth)).status
+
+    def typed(self):
+        return "".join("\n" if k == 0xFF0D else chr(k) for _, down, k in self.fake.events if down)
+
+    async def test_paste(self):
+        self.assertEqual((await self.client.post("/api/paste", data="a", headers=self.origin)).status, 401)
+        await self.connected()
+        with self.assertNoLogs(level="INFO"):
+            self.assertEqual(await self.paste("Ab !\r\n~x\r\n"), 204)
+            self.assertEqual(await self.paste("second"), 409)
+            await until(lambda: self.controller.paste_left == 0 and not self.controller.queue)
+        await until(lambda: len(self.fake.events) == 14)
+        self.assertEqual(self.typed(), "Ab !\n~x")
+        self.assertEqual(await self.paste("caf\u00e9"), 400)
+        self.assertEqual(await self.paste("a" * (server.PASTE_LIMIT + 1)), 400)
+
+    async def test_cancelled_paste_leaves_no_key_down(self):
+        await self.connected()
+        self.assertEqual(await self.paste("abcdefghij" * 20), 204)
+        await until(lambda: len(self.fake.events) > 5)
+        await self.post("cancel-paste")
+        await asyncio.sleep(0.4)
+        count = len(self.fake.events)
+        await asyncio.sleep(0.4)
+        self.assertEqual(len(self.fake.events), count)
+        self.assertEqual(count % 2, 0)
+        self.assertLess(count, 20)
+        self.assertEqual(self.controller.paste_left, 0)
+
+    async def test_paste_stops_with_the_session(self):
+        await self.connected()
+        self.assertEqual(await self.paste("abcdefghij" * 20), 204)
+        await until(lambda: len(self.fake.events) > 3)
+        self.fake.writer.close()
+        await until(lambda: self.fake.connections == 2 and self.controller.state == "connected")
+        self.fake.events.clear()
+        await asyncio.sleep(0.5)
+        self.assertEqual((self.fake.events, self.controller.paste_left), ([], 0))
+
     async def test_pointer_is_off_by_default_and_merges_moves(self):
         await self.connected()
         ws, _ = await self.viewer()
