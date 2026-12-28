@@ -22,10 +22,20 @@ Taken from a capture of an ACCE session (firmware 0114):
   events in a burst of three or more. So the server spaces the events, and
   typing is limited to about 10 characters per second.
 
-Power control is not here. It uses the HTTPS API of the controller, and the
-"soft" power cycle of that API is a hard reset. Shut down over SSH instead.
-"Wake saras" sends a Wake-on-LAN packet, because the controller leaves the
-network while saras is off.
+Power control is not here, and it cannot be. The controller answers the
+standard power interface on port 623, but it does not act (measured on
+firmware 0114):
+
+- `CIM_PowerManagementService.RequestPowerStateChange` reports the states 2,
+  5, 6, 8, 9, 10, 12, 14 and 15 as supported. State 8 (off, soft) and state 2
+  (on) return 0 and change nothing. State 5 (power cycle) returns 2, an error.
+- `CIM_ComputerSystem.RequestStateChange` answers "The action is not supported
+  by the service".
+
+ACCE sends its power actions over the HTTPS API of the controller instead, and
+that traffic is encrypted. Its "soft" power cycle is in fact a hard reset.
+So shut down over SSH. "Wake saras" sends a Wake-on-LAN packet, because the
+controller leaves the network while saras is off.
 
 ## Set up on kepler
 
