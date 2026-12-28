@@ -10,6 +10,12 @@ button { font: inherit; padding: 6px 10px; color: inherit; background: #343944; 
 button:hover { background: #414753; }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #7ab0ff; }
 #screen { flex: 1; min-height: 0; }
+details { position: relative; }
+summary { list-style: none; padding: 6px 10px; background: #343944; border: 1px solid #4b515e; border-radius: 4px; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+summary:hover, details[open] summary { background: #414753; }
+details div { position: absolute; z-index: 1; right: 0; top: calc(100% + 4px); display: grid; gap: 4px; padding: 8px; background: #22252c; border: 1px solid #4b515e; border-radius: 6px; }
+details button { text-align: left; white-space: nowrap; }
 dialog { color: inherit; background: #16181d; border: 1px solid #4b515e; border-radius: 6px; }
 dialog::backdrop { background: #000a; }
 form { margin: auto; display: grid; gap: 12px; width: 280px; }

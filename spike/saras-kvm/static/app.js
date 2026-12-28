@@ -17,7 +17,8 @@ let rfb;
 
 async function call(action) {
   const response = await fetch(`/api/${action}`, { method: "POST" });
-  if (response.status === 401 || action === "logout") location.assign("/login");
+  if (response.status === 401 || action === "logout") return location.assign("/login");
+  if (!response.ok) alert(await response.text());
 }
 
 function open() {
@@ -78,6 +79,7 @@ pasteButton.addEventListener("click", async () => {
 for (const button of document.querySelectorAll("header button:not(#paste)")) {
   button.addEventListener("click", async () => {
     if (!button.dataset.confirm || confirm(button.dataset.confirm)) await call(button.dataset.action);
+    document.getElementById("power").open = false;
     rfb?.focus();
   });
 }
