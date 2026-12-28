@@ -277,21 +277,34 @@ cluster). See `docs/proxmox-qdevice.md`.
 
 ## saras built-in KVM (RTL8117)
 
-The board's RTL8117 gives picture, keyboard and power control of saras over
-the network. Only the **Windows** build of ASUS Control Center Express (ACCE)
-can log in to it; the Linux build never listed the device. ACCE runs on
-`winacce` (VM 121 on homi), console on port 10632.
+The board's RTL8117 gives picture, keyboard, mouse and power control of saras
+over the network, and none of it needs the OS of saras. The way in is the
+`saras-kvm` console on kepler (`spike/saras-kvm`, see its README). ASUS
+Control Center Express does nothing that the console cannot, and `winacce`
+(VM 121 on homi) is kept only as a spare for a firmware update or the Trust
+Zone.
 
 - The controller is at 10.42.205.243 (DHCP reservation), on the port that
-  Linux calls `nic0`. ACCE: Management Controller -> IP range, single IP. The
-  separate Scan button scans the whole /16.
-- Needs firmware 0114, BIOS Advanced -> RTL8117 setting -> KVM Display Mode =
-  Remote Multi-Display, and `make configure-saras-power configure-saras-kvm`.
-- One remote desktop at a time. For the BIOS, open it **before** the restart,
-  because the BIOS only finds a keyboard that is already there.
+  Linux calls `nic0`. It needs firmware 0114, BIOS Advanced -> RTL8117
+  setting -> KVM Display Mode = Remote Multi-Display, and
+  `make configure-saras-power configure-saras-kvm`.
+- Without that second playbook the keyboard stays dead under Linux. The MSI
+  interrupts of the controller's USB port never arrive, so Linux never sees
+  the keyboard that every new session plugs in again.
+- The controller serves one KVM session. The console holds it open, which is
+  also why the BIOS has a keyboard: the BIOS finds only one that is already
+  there before the restart.
+- The mouse is off by default. Nothing reads a mouse on a Linux text console,
+  and one unread mouse report blocks every key behind it.
+- Power goes over the vendor API on port 443, never over WS-Management on
+  623, which answers the power classes but does not act on them. `power_on_pc`
+  is a short press of the power button, so it also shuts a running machine
+  down, cleanly.
+- The controller leaves the network whenever saras is off, so nothing starts
+  the machine remotely except a Wake-on-LAN packet to `nic1`.
 - The controller password must have 8-15 letters and digits. A 24-character
   one, set through the API, was accepted and then locked us out, probably
-  because of its length.
+  because of its length. Only the LAN_PWD jumper on the board cleared it.
 - Ctrl and Alt can stay pressed in the controller: press each once.
 
 ## ISP / ER605 monitoring
