@@ -9,7 +9,7 @@ After=litellm-db.service
 
 [Container]
 ContainerName=litellm
-Image=ghcr.io/berriai/litellm:v1.115.0
+Image=ghcr.io/berriai/litellm:v1.115.1
 AutoUpdate=registry
 
 Network=web
