@@ -19,7 +19,7 @@ spec:
         fsGroup: 1000
       containers:
       - name: "obsidian-couchdb"
-        image: "couchdb:3.4.2"
+        image: "couchdb:3.5.4"
         envFrom:
           - secretRef:
               name: obsidian-couchdb-creds
