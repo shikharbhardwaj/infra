@@ -324,14 +324,15 @@ Personal RAG/assistant stack over an Obsidian vault. Load-bearing pieces:
   `litellm.gliese.<parent_host>` - the single OpenAI-compatible endpoint everything else talks to.
   Its Postgres is the `litellm-db` quadlet next to it (no backup job in this repo). Model list lives in
   `litellm-config.yaml` (mounted as `/app/config.yaml` - not to be confused with the container's
-  own `config.yml` metadata for `podman_secrets`): `local-saras` + `local-saras-embed` (the `llm`
+  own `config.yml` metadata for `podman_secrets`): `local-saras` + `local-saras-embed` + `local-saras-image(-qwen)` (the `llm`
   VM, below), `local-mac` (LM Studio on the mac, reached over Tailscale; the fallback for
   `local-saras`) and `openrouter-frontier` (cloud, non-sensitive only, never in a fallback). Image
   is pinned; bumping it runs prisma migrations against the DB on start.
 - **`llm`** (VM 220 on saras, `deployment/llm/saras/`, `make configure-llm-host`) serves the
   vault chat (Qwen3.5-9B) and embeddings (Qwen3-Embedding-0.6B) through llama-swap +
   llama.cpp on the RTX 3060, tailnet only (ufw). Both models stay loaded, for a fast first
-  token. The VM owns the GPU by passthrough and must run whenever saras does: a GPU with no
+  token, except that an image request (FLUX.3 Klein or Qwen-Image-2.1, stable-diffusion.cpp) swaps the chat
+  model out until the next chat. The VM owns the GPU by passthrough and must run whenever saras does: a GPU with no
   driver (unbound, or on vfio-pci with its VM stopped) idles ~18 W higher. After any CUDA
   app the GPU idles at ~13 W in P8 instead of ~8.6 W until the driver reloads. Benchmarks
   and the model choice are in its README; scale-to-zero (host S3 + a WoL gate on homi) was
