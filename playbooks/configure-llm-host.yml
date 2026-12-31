@@ -1,6 +1,6 @@
 ---
-# The local RAG endpoint on saras: llama-swap in front of llama.cpp's
-# llama-server, in VM `llm`, which owns the RTX 3060 by passthrough. See
+# The local RAG and image endpoint on saras: llama-swap in front of llama.cpp's
+# llama-server and stable-diffusion.cpp's sd-server, in VM `llm`, which owns the RTX 3060 by passthrough. See
 # deployment/llm/saras/README.md. The NVIDIA driver (580-server, no DKMS) was
 # installed by hand when the VM was created and is not managed here.
 - name: Configure the LLM inference host
@@ -16,6 +16,8 @@
     llama_cpp_cudart_sha256: a948f26ea9c8696c548778de76bd15af3680e74b0de7e2a71484aa1fe0c70531
     llama_swap_version: "286"
     llama_swap_sha256: b92b461f4b2603f894e916acddfb6199b47a742407bcfde4354c130b0c237d1a
+    sd_cpp_build: master-1352-400a530
+    sd_cpp_sha256: 371de58a09cde25469771796e8d7fdd49d81d902bd8c722ec7bf110aa2abb4ef
     llm_models_dir: /var/lib/llm/models
     llama_cpp_release_url: "https://github.com/ggml-org/llama.cpp/releases/download/{{ llama_cpp_build }}"
 
@@ -42,6 +44,7 @@
           - libgomp1
           - prometheus-node-exporter
           - ufw
+          - unzip
         state: present
         update_cache: true
 
@@ -125,6 +128,39 @@
         state: link
       notify: Restart llama-swap
 
+    - name: Download stable-diffusion.cpp
+      ansible.builtin.get_url:
+        url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/{{ sd_cpp_build }}/sd-master-{{ sd_cpp_build | split('-') | last }}-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip"
+        dest: "/var/cache/llm/stable-diffusion.cpp-{{ sd_cpp_build }}.zip"
+        checksum: "sha256:{{ sd_cpp_sha256 }}"
+        mode: "0644"
+        timeout: 60
+
+    - name: Create the stable-diffusion.cpp build directory
+      ansible.builtin.file:
+        path: "/opt/stable-diffusion.cpp/{{ sd_cpp_build }}"
+        state: directory
+        mode: "0755"
+
+    - name: Unpack stable-diffusion.cpp
+      ansible.builtin.unarchive:
+        src: "/var/cache/llm/stable-diffusion.cpp-{{ sd_cpp_build }}.zip"
+        dest: "/opt/stable-diffusion.cpp/{{ sd_cpp_build }}"
+        remote_src: true
+        creates: "/opt/stable-diffusion.cpp/{{ sd_cpp_build }}/sd-server"
+
+    - name: Make sd-server executable
+      ansible.builtin.file:
+        path: "/opt/stable-diffusion.cpp/{{ sd_cpp_build }}/sd-server"
+        mode: "0755"
+
+    - name: Point /opt/stable-diffusion.cpp/current at the pinned build
+      ansible.builtin.file:
+        src: "/opt/stable-diffusion.cpp/{{ sd_cpp_build }}"
+        dest: /opt/stable-diffusion.cpp/current
+        state: link
+      notify: Restart llama-swap
+
     - name: Download llama-swap
       ansible.builtin.get_url:
         url: "https://github.com/mostlygeek/llama-swap/releases/download/v{{ llama_swap_version }}/llama-swap_{{ llama_swap_version }}_linux_amd64.tar.gz"
@@ -156,7 +192,7 @@
     # LFS sha256, so a changed or tampered file fails the run.
     - name: Download the models
       ansible.builtin.get_url:
-        url: "https://huggingface.co/{{ item.repo }}/resolve/{{ item.revision }}/{{ item.file }}"
+        url: "https://huggingface.co/{{ item.repo }}/resolve/{{ item.revision }}/{{ item.path | default(item.file) }}"
         dest: "{{ llm_models_dir }}/{{ item.file }}"
         checksum: "sha256:{{ item.sha256 }}"
         owner: llm

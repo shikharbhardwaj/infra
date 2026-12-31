@@ -1,8 +1,9 @@
 # llama-swap on the llm VM (saras). Installed by playbooks/configure-llm-host.yml
 # as /etc/llama-swap/config.yaml; llama-swap reloads it when it changes.
 #
-# Both models stay loaded all the time: the vault chat needs a fast first token,
-# and a loaded model costs only ~5 W more at idle than an empty GPU (measured).
+# chat and embed are loaded at start and stay loaded: the vault chat needs a fast
+# first token, and a loaded model costs only ~5 W more at idle than an empty GPU
+# (measured). An image request takes the GPU memory of chat until the next chat.
 
 healthCheckTimeout: 300
 logLevel: info
@@ -21,6 +22,16 @@ macros:
     --host 127.0.0.1 --port ${PORT}
     --n-gpu-layers 999 --flash-attn on
     --no-webui
+  # Two flags keep VRAM free next to embed: the text encoder waits in RAM, and
+  # the VAE decodes in tiles. A 1536x1024 image failed without the tiles.
+  # sd-server refuses a Host name that is not in --cors-origins (IPs are fine).
+  sd-server: >-
+    /opt/stable-diffusion.cpp/current/sd-server
+    --listen-ip 127.0.0.1 --listen-port ${PORT}
+    --params-backend te=cpu --vae-tiling --vae-tile-size 512
+    --attn-type off,diffusion=flash
+    --cors-origins http://llm:8080
+    --width 1024 --height 1024 --cfg-scale 1.0 --sampling-method euler
   models: /var/lib/llm/models
 
 models:
@@ -51,6 +62,32 @@ models:
       --parallel 4
     ttl: 0
 
+  # The general image model, best at photos.
+  image:
+    name: "Image generation (FLUX.3 Klein)"
+    env: ["LD_LIBRARY_PATH=/opt/stable-diffusion.cpp/current"]
+    checkEndpoint: /v1/models
+    cmd: >-
+      ${sd-server}
+      --diffusion-model ${models}/flux3-image-klein-Q6_K.gguf
+      --llm ${models}/Qwen3VL-4B-Instruct-Q4_K_M.gguf
+      --vae ${models}/flux2-vae.safetensors
+      --steps 16
+    ttl: 120
+
+  # Better at text in images and at exact scenes.
+  image-qwen:
+    name: "Image generation (Qwen-Image-2.1 Turbo)"
+    env: ["LD_LIBRARY_PATH=/opt/stable-diffusion.cpp/current"]
+    checkEndpoint: /v1/models
+    cmd: >-
+      ${sd-server}
+      --diffusion-model ${models}/qwen-image-2.1-turbo-Q6_K.gguf
+      --llm ${models}/Qwen3VL-8B-Instruct-Q4_K_M.gguf
+      --vae ${models}/qwen_image_2.1_vae_bf16.safetensors
+      --steps 8 --sigmas qwen-image-2.1-turbo
+    ttl: 120
+
 routing:
   router:
     use: group
@@ -60,7 +97,11 @@ routing:
           persistent: true
           swap: false
           exclusive: false
-          members: [chat, embed]
+          members: [embed]
+        gpu:
+          swap: true
+          exclusive: false
+          members: [chat, image, image-qwen]
 
 hooks:
   on_startup:
