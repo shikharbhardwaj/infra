@@ -1,28 +1,33 @@
-# llm (saras): the local RAG endpoint
+# llm (saras): the local RAG and image endpoint
 
 VM 220 `llm` on saras (Ubuntu 24.04) owns the RTX 3060 (12 GB) by PCIe
 passthrough and serves the Obsidian vault chat and embeddings through
 [llama-swap](https://github.com/mostlygeek/llama-swap) in front of llama.cpp's
 `llama-server`. It listens on port 8080, reachable on the tailnet only (ufw),
-and litellm on gliese routes `local-saras` and `local-saras-embed` to it.
+and litellm on gliese routes `local-saras`, `local-saras-embed`,
+`local-saras-image` and `local-saras-image-qwen` to it. Images come from stable-diffusion.cpp's `sd-server`,
+behind the same llama-swap.
 
 | File | Installed as |
 | ---- | ------------ |
 | `llama-swap.yaml` | `/etc/llama-swap/config.yaml` (llama-swap reloads it on change) |
 | `llama-swap.service` | the systemd unit, as user `llm` |
-| `models.yml` | the GGUF files, pinned to a Hugging Face commit and sha256 |
+| `models.yml` | the model files, pinned to a Hugging Face commit and sha256 |
 | `nvidia-smi-textfile*` | GPU power, P-state and VRAM for node_exporter, every 15 s |
 
 Apply with `make configure-llm-host` (`playbooks/configure-llm-host.yml`).
 
 ## Models
 
-Both models stay loaded (`ttl: 0`, a persistent group, preloaded at start):
+`chat` and `embed` stay loaded (`ttl: 0`, preloaded at start). The image models
+load on demand and unload after 2 minutes without use:
 
 - **chat**: Qwen3.5-9B Q6_K, 48k context, q8_0 KV cache, thinking off.
 - **embed**: Qwen3-Embedding-0.6B Q8_0, 1024 dimensions, 4 slots of 2048 tokens.
+- **image**: FLUX.3 Klein Q6_K, 16 steps.
+- **image-qwen**: Qwen-Image-2.1 Turbo Q6_K, 8 steps.
 
-Together they use about 9.5 GiB of the 12 GiB. To change a model, add it to
+`chat` and `embed` together use about 9.5 GiB of the 12 GiB. To change a model, add it to
 `models.yml`, change `llama-swap.yaml`, and run the playbook. A new embedding
 model needs a full re-index of the vault in Copilot.
 
@@ -54,6 +59,28 @@ margin 0.228 vs 0.107). It indexes about 33 chunks of 500 tokens per second.
 
 Models that do not fit in 12 GB (the MoE models such as Qwen4-35B-A3B and
 Inkling-2-Mini) wait for the RTX 3090 or for the coding work.
+
+## Images
+
+An image model does not fit next to `chat`, so they share a llama-swap group with
+`swap: true`: a request for one unloads the other. `embed` stays loaded. Chat
+takes 2 to 32 s to come back, depending on how much of its file is still in the
+page cache.
+
+Four models made the same four 1024x1024 images on the RTX 3060 (2026-12-31, one
+seed), with `embed` loaded:
+
+| Model | Per image | First image | Peak VRAM | Result |
+| ----- | --------- | ----------- | --------- | ------ |
+| FLUX.3 Klein Q6_K | 28 s | 40 s | 8.5 GiB | best photo detail; wrong object count |
+| Qwen-Image-2.1 Turbo Q6_K | 24 s | 45 s | 10.4 GiB | best text and object count |
+| Krea 2 Turbo Q4_K_M | 33 s | 51 s | 10.3 GiB | strong style; slowest |
+| Z-Image-Turbo Q6_K | 19 s | 29 s | 9.6 GiB | fastest; simplest illustration |
+
+A 1536x1024 image takes about a minute on both installed models, with the swap.
+
+FLUX.3 and Qwen-Image-2.1 are not under an open source license: read their terms
+before commercial use. The llama-swap UI (`/ui/`) is the front end.
 
 ## Power
 
