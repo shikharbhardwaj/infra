@@ -19,10 +19,10 @@ Apply with `make configure-llm-host` (`playbooks/configure-llm-host.yml`).
 
 Both models stay loaded (`ttl: 0`, a persistent group, preloaded at start):
 
-- **chat**: Qwen3.5-9B Q6_K, 16k context, q8_0 KV cache, thinking off.
+- **chat**: Qwen3.5-9B Q6_K, 48k context, q8_0 KV cache, thinking off.
 - **embed**: Qwen3-Embedding-0.6B Q8_0, 1024 dimensions, 4 slots of 2048 tokens.
 
-Together they use about 9 GB of the 12 GB. To change a model, add it to
+Together they use about 9.5 GiB of the 12 GiB. To change a model, add it to
 `models.yml`, change `llama-swap.yaml`, and run the playbook. A new embedding
 model needs a full re-index of the vault in Copilot.
 
@@ -35,6 +35,10 @@ Prefill and generation (`llama-bench`, flash attention, q8_0 KV):
 | Qwen3.5-9B Q6_K | 2.1 s | 4.3 s | 9.0 s | 47 tok/s |
 | MiMo-V2.6-Distill-Qwen-9B Q6_K | 2.1 s | 4.3 s | 8.9 s | 45 tok/s |
 | gemma-4-12b-it Q5_K_M | 3.3 s | 6.9 s | 14.8 s | 36 tok/s |
+
+With the 48k context (2026-12-28), a 31k prompt takes 17.8 s to read and a 47k
+prompt 29.1 s, with generation at 40 and 37 tok/s. The GPU draws its full 170 W
+while it reads. About 2.2 GiB of VRAM stays free.
 
 A RAG test (six made-up notes, ~7.3k tokens, five questions with known answers
 and one that the notes cannot answer) scored 6/6 on all three. The first
