@@ -23,6 +23,26 @@ model_list:
     model_info:
       mode: embedding
 
+  # FLUX.3 Klein and Qwen-Image-2.1 Turbo (better at text) on the same VM. A
+  # request unloads the chat model for a while.
+  - model_name: local-saras-image
+    litellm_params:
+      model: openai/image
+      api_base: http://{{ llm_tailscale_ip }}:8080/v1
+      api_key: "not-needed"
+      additional_drop_params: [response_format]
+    model_info:
+      mode: image_generation
+
+  - model_name: local-saras-image-qwen
+    litellm_params:
+      model: openai/image-qwen
+      api_base: http://{{ llm_tailscale_ip }}:8080/v1
+      api_key: "not-needed"
+      additional_drop_params: [response_format]
+    model_info:
+      mode: image_generation
+
   - model_name: local-mac
     litellm_params:
       model: openai/qwen/qwen3.6-27b
