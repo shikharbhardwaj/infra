@@ -68,6 +68,17 @@
         policy: deny
         direction: incoming
 
+    # An unattended NVIDIA update leaves the old kernel module loaded, and then
+    # no new process can use the GPU until a restart.
+    - name: Restart at night when an unattended update needs it
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/52unattended-upgrades-reboot
+        mode: "0644"
+        content: |
+          // The VM runs on UTC: this is 04:00 in Amsterdam in winter, 05:00 in summer.
+          Unattended-Upgrade::Automatic-Reboot "true";
+          Unattended-Upgrade::Automatic-Reboot-Time "03:00";
+
     - name: Create the llm service user
       ansible.builtin.user:
         name: llm
