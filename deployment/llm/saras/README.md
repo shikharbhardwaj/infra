@@ -96,6 +96,9 @@ idle settings (ASPM, runtime PM, CPU EPP).
 
 - The NVIDIA driver (`nvidia-headless-no-dkms-580-server`), installed by hand
   with the VM. The `linux-modules-nvidia-580-server-generic` meta package
-  follows kernel updates.
+  follows kernel updates. `unattended-upgrades` updates the driver too, and the VM
+  then restarts itself at 03:00 UTC. Until then `nvidia-smi` fails
+  (`fleet-gpu-driver-down`): loaded models still answer, but an image request can
+  leave chat unable to load. `sudo systemctl reboot` fixes it in under a minute.
 - `sudo tailscale up --hostname=llm` (needs a login), and the tailnet ACL
   that limits who can reach port 8080 and 9100.
